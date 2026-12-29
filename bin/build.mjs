@@ -7,11 +7,12 @@ import { getContent, readJSON, plan } from "./content.mjs";
 
 const preview = process.argv.includes("--preview");
 const privateMode = process.argv.includes("--private");
-if (preview && privateMode) throw Error("不能打包预览版");
+const standalone = process.argv.includes("--public");
+if ((standalone && (privateMode || preview)) || (preview && privateMode)) throw Error("不能打包预览版");
 const webAddress = "https://kstat-4q2.pages.dev/";
 const release = plan.release;
 const root = preview ? ".local/preview" : "dist",
-  output = "outputs/" + release;
+  output = (standalone ? "outputs/public/" : "outputs/") + release;
 const atlas = getContent(preview);
 const manifest = readJSON("planning/page-index.json");
 const read = (p) => fs.readFileSync(p, "utf8");
@@ -149,24 +150,30 @@ const prefix = `const RELEASE=${JSON.stringify(rev)},ASSETS=${JSON.stringify(ass
 fs.writeFileSync(root + "/sw.js", prefix + read("bin/worker.js"));
 fs.writeFileSync(root + "/robots.txt", "User-agent: *\nDisallow: /\n");
 fs.copyFileSync("bin/headers", root + "/_headers");
-if (privateMode) {
+if (privateMode || standalone) {
+  fs.mkdirSync(".local", { recursive: true });
   const sourcePath = ".local/reader/content.b64";
-  if (!fs.existsSync(sourcePath) || hash(fs.readFileSync(sourcePath)) !== manifest.digest)
+  if (privateMode && (!fs.existsSync(sourcePath) || hash(fs.readFileSync(sourcePath)) !== manifest.digest))
     throw Error("请先从课件生成匹配的本地原页");
   fs.mkdirSync(output, { recursive: true });
   const versionPath = output + "/" + release + ".html";
   const csp =
     "default-src 'none'; base-uri 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; form-action 'none'";
   const restrictions = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
+  const header = standalone ? top + '<meta name="kstat-public" content="offline">' : top;
   const html =
-    top +
+    header +
     restrictions +
     `<link rel="icon" href="data:image/svg+xml;base64,${Buffer.from(icon).toString("base64")}"><style>${css}</style>` +
     body +
-    `<template id="ks-licenses">${credits.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</template><script>document.addEventListener('DOMContentLoaded',function(){${js}\n});</script><script type="application/octet-stream" id="ks-course">`;
-  fs.writeFileSync(versionPath, html);
-  fs.appendFileSync(versionPath, fs.readFileSync(sourcePath));
-  fs.appendFileSync(versionPath, "</script>" + end);
+    `<template id="ks-licenses">${credits.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</template><script>document.addEventListener('DOMContentLoaded',function(){${js}\n});</script>`;
+  if (standalone) {
+    fs.writeFileSync(versionPath, html + end);
+  } else {
+    fs.writeFileSync(versionPath, html + '<script type="application/octet-stream" id="ks-course">');
+    fs.appendFileSync(versionPath, fs.readFileSync(sourcePath));
+    fs.appendFileSync(versionPath, "</script>" + end);
+  }
   const nativeCSP = csp
     .replace("img-src", "img-src 'self' file:")
     .replace("style-src", "style-src 'self' file:")
@@ -174,7 +181,7 @@ if (privateMode) {
   const notices = `<template id="ks-licenses">${credits.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</template>`;
   fs.writeFileSync(
     ".local/native-index.html",
-    top +
+    header +
       `<meta http-equiv="Content-Security-Policy" content="${nativeCSP}"><link rel="stylesheet" href="./${cssName}">` +
       body +
       notices +

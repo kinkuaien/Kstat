@@ -417,7 +417,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
             <button
               className="source-trigger"
               onClick={() => onOpen(pageId(unit.id, unit.start))}
-              title="查看课件原页"
+              title="查看课件页码与讲解"
               aria-label={"原课件 " + sourceRange(unit.start, unit.end) + " 页"}
             >
               <SourceIcon size={17} />

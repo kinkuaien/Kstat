@@ -5,6 +5,7 @@ v=$(node -p "'Kstat v'+require('./package.json').version")
 work=$(mktemp -d "${TMPDIR:-/tmp}/kstat-apple.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 out="$root/outputs/$v"
+if [[ "${1:-}" == "--public" ]]; then out="$root/outputs/public/$v"; fi
 unzip -q "$out/$v.swiftpm.zip" -d "$work"
 cd "$work/$v.swiftpm"
 xcodebuild -quiet -scheme Kstat -configuration Release -destination generic/platform=iOS -derivedDataPath "$work/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build

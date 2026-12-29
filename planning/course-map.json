@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "Kstat v0.2.0",
+  "release": "Kstat v0.2.1",
   "date": "2026-12-29",
   "purpose": "课件索引。每个单元对应讲解、例题和练习。逐页标识物理页、页脚、渐进顺序和补充范围。",
   "references": [

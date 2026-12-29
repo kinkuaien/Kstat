@@ -6,6 +6,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { readJSON, plan } from "./content.mjs";
 
+const standalone = process.argv.includes("--public");
 const release = plan.release,
   version = readJSON("package.json").version;
 const build = version
@@ -23,7 +24,7 @@ if (
   throw Error("先生成完整的本地版网页");
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "kstat-swift-"));
 const dir = path.join(work, release + ".swiftpm"),
-  out = "outputs/" + release;
+  out = (standalone ? "outputs/public/" : "outputs/") + release;
 try {
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync("ipad/KstatApp.swift", dir + "/KstatApp.swift");
@@ -44,25 +45,32 @@ try {
     if (createHash("sha256").update(data).digest("hex") !== digest) throw Error(name + " 与网页指纹不符");
     fs.writeFileSync(dir + "/Web/" + name, data);
   }
-  const check = createHash("sha256");
-  // Use the same verified byte stream as the single-file edition, so a clean
-  // checkout can rebuild from one local HTML instead of 739 individual files.
-  const source = fs.readFileSync(".local/reader/content.b64");
-  if (source.length !== manifest.size || createHash("sha256").update(source).digest("hex") !== manifest.digest)
-    throw Error("本机原页指纹不一致");
-  for (const [key, [start, length]] of Object.entries(manifest.pages)) {
-    if (!/^(?:C\d\d|SUM)-P\d{3}$/.test(key)) throw Error("无效的页码");
-    const data = Buffer.from(source.toString("ascii", start, start + length), "base64");
-    if (data.toString("ascii", 0, 4) !== "RIFF" || data.toString("ascii", 8, 12) !== "WEBP")
-      throw Error("原页格式错误 " + key);
-    check.update(data.toString("base64"));
-    fs.writeFileSync(pages + key + ".webp", data);
+  if (standalone !== fs.readFileSync(dir + "/Web/index.html", "utf8").includes('name="kstat-public"'))
+    throw Error("打包模式错误");
+  if (!standalone) {
+    const check = createHash("sha256");
+    // Use the same verified byte stream as the single-file edition, so a clean
+    // checkout can rebuild from one local HTML instead of 739 individual files.
+    const source = fs.readFileSync(".local/reader/content.b64");
+    if (
+      source.length !== manifest.size ||
+      createHash("sha256").update(source).digest("hex") !== manifest.digest
+    )
+      throw Error("本机原页指纹不一致");
+    for (const [key, [start, length]] of Object.entries(manifest.pages)) {
+      if (!/^(?:C\d\d|SUM)-P\d{3}$/.test(key)) throw Error("无效的页码");
+      const data = Buffer.from(source.toString("ascii", start, start + length), "base64");
+      if (data.toString("ascii", 0, 4) !== "RIFF" || data.toString("ascii", 8, 12) !== "WEBP")
+        throw Error("原页格式错误 " + key);
+      check.update(data.toString("base64"));
+      fs.writeFileSync(pages + key + ".webp", data);
+    }
+    if (
+      check.digest("hex") !== manifest.digest ||
+      fs.readdirSync(pages).length !== Object.keys(manifest.pages).length
+    )
+      throw Error("原页数据与网页索引不符");
   }
-  if (
-    check.digest("hex") !== manifest.digest ||
-    fs.readdirSync(pages).length !== Object.keys(manifest.pages).length
-  )
-    throw Error("原页数据与网页索引不符");
   const icon = dir + "/Assets.xcassets/AppIcon.appiconset",
     info = { author: "xcode", version: 1 };
   fs.mkdirSync(icon, { recursive: true });

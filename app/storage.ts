@@ -22,7 +22,8 @@ declare global {
 const bridge = window.location.protocol === "file:" ? window.webkit?.messageHandlers?.kstat : undefined;
 export const native = !!bridge;
 export const portable = !!document.getElementById("ks-course") && !native;
-export const localEdition = native || portable;
+export const publicOffline = !!document.querySelector('meta[name="kstat-public"]');
+export const localEdition = native || portable || publicOffline;
 const storageKey = "Kstat.learn.v1",
   sourceKey = "slides/" + packInfo.digest;
 const dbPromise = native
@@ -226,7 +227,7 @@ export async function exportProgress(p: Progress) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
-export const hasSource = () => localEdition || !!source;
+export const hasSource = () => !publicOffline && (localEdition || !!source);
 export async function getImage(id: string) {
   if (!Object.hasOwn(packInfo.pages, id)) throw Error("页码不存在");
   if (native) return "./pages/" + id + ".webp";

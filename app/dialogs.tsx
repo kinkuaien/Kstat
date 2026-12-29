@@ -42,6 +42,7 @@ import {
   merge,
   native,
   portable,
+  publicOffline,
   removeSource,
   type Progress,
 } from "./storage.ts";
@@ -497,8 +498,12 @@ export function Reader({ start, close, go }: { start: string } & Props) {
               这是课件的{page.role}。本节从「{lessonFor(page.unitId).blocks[0].title}」开始。
             </p>
           )}
-          <p>如需对照原页，选择本机的「{release}.html」。只读取其中的课件图像，文件不会上传。</p>
-          {!busy && (
+          <p>
+            {publicOffline
+              ? "公开版仅提供页码和对应讲解，不含课件原图。"
+              : "如需对照原页，请选择本机含原页的个人版 HTML。公开版不含原图，文件不会上传。"}
+          </p>
+          {!publicOffline && !busy && (
             <Browse
               label="导入本地原页"
               onRead={load}
@@ -683,11 +688,13 @@ export function Preferences({
           离线学习 · {cache}
         </h3>
         <p>
-          {native
-            ? "本版在 iPad 内保存了课程、交互组件和全部原页，首次启动也可以断网使用。"
-            : portable
-              ? "当前是含原页的单文件版本。保留此文件即可在电脑上离线打开。"
-              : "联网打开并等到显示「可离线学习」再断网。iPad 可从 Safari 的分享菜单添加到主屏幕。浏览器清理网站数据时可能移除缓存。"}
+          {publicOffline
+            ? "课程和练习已保存在本机，可断网使用。公开版不含课件原图。"
+            : native
+              ? "本版在 iPad 内保存了课程、交互组件和全部原页，首次启动也可以断网使用。"
+              : portable
+                ? "当前是含原页的单文件版本。保留此文件即可在电脑上离线打开。"
+                : "联网打开并等到显示「可离线学习」再断网。iPad 可从 Safari 的分享菜单添加到主屏幕。浏览器清理网站数据时可能移除缓存。"}
         </p>
         {!localEdition && hasSource() && (
           <button className="text" onClick={drop}>
@@ -731,8 +738,7 @@ export function Guide({ close, go }: Props) {
         个物理页中，有些是同一页的不同推导步骤。点击「原课件」即可按老师的顺序查看。点开原页编号还能查看对应的正文讲解。
       </p>
       <p>
-        原课件只列提纲或指定自学的地方，补充解释会明确标记。原页与复算结果不一致的地方，保留两者和所用条件。原始图像可在
-        iPad 应用、离线 HTML 或已导入原页的浏览器中查看。
+        原课件只列提纲或指定自学的地方，补充解释会明确标记。原页与复算结果不一致的地方，保留两者和所用条件。公开版保留页码索引，不附原始图像。
       </p>
       <h3>课程目录中的两项自学内容</h3>
       <p>课程总结第 2 页列出以下两章，现有文件没有独立课件。这里仅给出学习起点，未计入已学章节。</p>
