@@ -1,0 +1,63 @@
+{
+  "name": "kstat",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "可离线自学的生物统计学互动教材",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "check": "tsc --noEmit && node verification/check-map.mjs && node verification/course.mjs",
+    "build": "npm run check && node bin/build.mjs && node verification/public.mjs",
+    "build:private": "npm run check && node bin/build.mjs --private && node verification/public.mjs",
+    "restore:slides": "node bin/restore.mjs",
+    "build:source": "python3 bin/archive.py",
+    "test": "npm run check && node --test verification/*.test.mjs && node verification/reference.mjs",
+    "test:r": "node verification/reference.mjs --R",
+    "test:course-r": "node verification/quiz.mjs && node verification/rcards.mjs && node bin/grid.mjs",
+    "serve": "node bin/serve.mjs",
+    "test:browser": "node verification/browser.mjs",
+    "test:controls": "node verification/controls.mjs",
+    "test:a11y": "node verification/accessibility.mjs --all",
+    "test:ios": "bash verification/ipad.sh",
+    "test:release": "node verification/public.mjs && python3 verification/package.py",
+    "test:live": "node verification/public.mjs --live",
+    "build:ios": "npm run build:private && node bin/ipad.mjs && bash bin/ipa.sh && npm run build:source && python3 verification/package.py --write",
+    "publish:pages": "bash bin/pages.sh",
+    "format": "prettier --write 'app/*.{ts,tsx,css}' 'labs/*.{ts,tsx,css}' 'bin/*.{js,mjs,cjs}'"
+  },
+  "dependencies": {
+    "@stdlib/math-base-special-gammainc": "0.3.1",
+    "@stdlib/stats-base-dists-binomial-pmf": "0.3.1",
+    "@stdlib/stats-base-dists-chisquare-cdf": "0.3.1",
+    "@stdlib/stats-base-dists-chisquare-pdf": "0.2.3",
+    "@stdlib/stats-base-dists-chisquare-quantile": "0.2.3",
+    "@stdlib/stats-base-dists-f-cdf": "0.2.3",
+    "@stdlib/stats-base-dists-f-pdf": "0.2.3",
+    "@stdlib/stats-base-dists-f-quantile": "0.2.3",
+    "@stdlib/stats-base-dists-normal-cdf": "0.3.1",
+    "@stdlib/stats-base-dists-normal-pdf": "0.3.1",
+    "@stdlib/stats-base-dists-normal-quantile": "0.3.1",
+    "@stdlib/stats-base-dists-poisson-pmf": "0.2.3",
+    "@stdlib/stats-base-dists-t-cdf": "0.2.3",
+    "@stdlib/stats-base-dists-t-pdf": "0.3.1",
+    "@stdlib/stats-base-dists-t-quantile": "0.2.3",
+    "idb": "8.0.4",
+    "katex": "0.19.4",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "simple-statistics": "8.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "sharp": "0.35.6",
+    "typescript": "7.1.2"
+  }
+}

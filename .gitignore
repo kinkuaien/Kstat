@@ -1,0 +1,16 @@
+node_modules/
+.DS_Store
+.local/
+*.log
+*.rda
+*.RData
+.Rhistory
+.Rproj.user/
+*.tsbuildinfo
+tmp/
+
+dist/
+.wrangler/
+.serena/
+outputs/
+*.xcuserstate

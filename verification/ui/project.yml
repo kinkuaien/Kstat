@@ -1,0 +1,41 @@
+name: KstatValidation
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  generateEmptyDirectories: true
+settings:
+  base:
+    TARGETED_DEVICE_FAMILY: 2
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  ValidationHost:
+    type: application
+    platform: iOS
+    sources: [Host.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kstat.validationhost
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown"
+  KstatUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [KstatUITests.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kstat.validationtests
+    dependencies:
+      - target: ValidationHost
+schemes:
+  KstatValidation:
+    build:
+      targets:
+        ValidationHost: all
+        KstatUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - name: KstatUITests
+          parallelizable: false

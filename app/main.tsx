@@ -1,0 +1,627 @@
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  BookOpenCheck,
+  Bookmark,
+  ChartSpline,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  CircleHelp,
+  CloudCheck,
+  CloudOff,
+  CodeXml,
+  Files,
+  Library,
+  Menu,
+  NotebookPen,
+  PanelLeft,
+  PanelLeftClose,
+  PencilLine,
+  Search,
+  Settings2,
+  SquareCheckBig,
+  X,
+} from "lucide-react";
+import {
+  address,
+  chapterOf,
+  chapters,
+  getUnit,
+  home,
+  indexOf,
+  lessonFor,
+  lessonTabs,
+  locationFor,
+  mapUnit,
+  numOf,
+  ordinal,
+  pageId,
+  rFor,
+  sourceRange,
+  units,
+  type Tab,
+  type Target,
+  type Unit,
+} from "./course.ts";
+import {
+  answeredAll,
+  initial,
+  persist,
+  readProgress,
+  recentPosition,
+  type Answer,
+  type Progress,
+} from "./storage.ts";
+import { connect, type Offline } from "./offline.ts";
+import { Article, Cases, Quiz, RStudy, Recall } from "./learn.tsx";
+import { About, Dialog, Finder, Guide, MyStudy, NotePad, Preferences, Reader, type Modal } from "./dialogs.tsx";
+import { Dot, Priorities, UnitFlag, important, mainList } from "./emphasis.tsx";
+import { Highlighter } from "lucide-react";
+import { Interactive } from "../labs/index.tsx";
+import icon from "./icon.svg";
+
+const names: Record<Tab, typeof ChartSpline> = {
+  互动演示: ChartSpline,
+  知识讲解: BookOpen,
+  例题推演: PencilLine,
+  随堂练习: SquareCheckBig,
+  "R 代码": CodeXml,
+};
+const chapterName = (n: number | null) => (n ? "第 " + n + " 章" : "综合");
+function Sidebar({
+  go,
+  unit,
+  p,
+  open,
+  cache,
+  status,
+  onClose,
+}: {
+  go: (t: Target) => void;
+  unit: Unit;
+  p: Progress;
+  open: (m: Modal) => void;
+  cache: Offline;
+  status: string;
+  onClose: () => void;
+}) {
+  const c = chapterOf(unit.id);
+  const [expanded, set] = useState(c.id);
+  const menu = useRef<HTMLElement>(null);
+  useEffect(() => {
+    set(c.id);
+    const f = requestAnimationFrame(() => {
+      const el = menu.current?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (el && menu.current) {
+        const b = el.getBoundingClientRect(),
+          a = menu.current.getBoundingClientRect();
+        if (b.top < a.top || b.bottom > a.bottom) menu.current.scrollTop += b.top - (a.top + a.height * 0.35);
+      }
+    });
+    return () => cancelAnimationFrame(f);
+  }, [unit.id]);
+  const percent = Math.round((p.done.length * 100) / units.length);
+  return (
+    <>
+      <div className="brand">
+        <img src={icon} width="37" height="37" alt="" />
+        <strong>Kstat</strong>
+        <span>生物统计学</span>
+        <button className="icon on-mobile" onClick={onClose} aria-label="收起目录">
+          <X size={20} />
+        </button>
+      </div>
+      <div className="side-tools">
+        <button
+          className="search-launch"
+          aria-keyshortcuts="Meta+k Control+k"
+          onClick={() => open({ type: "search" })}
+        >
+          <Search size={17} />
+          搜索课程 <kbd aria-hidden="true">⌘ K</kbd>
+        </button>
+        <div className="side-pair">
+          <button className="side-library" onClick={() => open({ type: "library" })}>
+            <Library size={17} />
+            我的学习
+          </button>
+          <button className="side-library" onClick={() => open({ type: "emphasis" })}>
+            <Highlighter size={17} />
+            重点复习
+          </button>
+        </div>
+      </div>
+      <div className="outline-title">
+        <span>课程目录</span>
+        <button onClick={() => open({ type: "guide" })} aria-label="课程说明" title="课程说明">
+          <CircleHelp size={16} />
+        </button>
+      </div>
+      <nav ref={menu} className="outline" aria-label="章节">
+        {chapters.map((a) => {
+          const active = a.id === c.id,
+            show = expanded === a.id;
+          return (
+            <div key={a.id} className={"chapter" + (active ? " current" : "")}>
+              <button
+                className="chapter-name"
+                aria-expanded={show}
+                aria-controls={"units-" + a.id}
+                onClick={() => set(show ? "" : a.id)}
+              >
+                <span className="ordinal">{ordinal(a)}</span>
+                <span>{a.title}</span>
+                {a.units.every((v) => p.done.includes(v.id)) ? (
+                  <CircleCheck size={16} color="#087965" />
+                ) : show ? (
+                  <ChevronDown size={16} />
+                ) : (
+                  <ChevronRight size={16} />
+                )}
+              </button>
+              <div className="chapter-parts" hidden={!show} id={"units-" + a.id}>
+                {a.units.map((u, i) => (
+                  <button
+                    key={u.id}
+                    aria-current={unit.id === u.id ? "page" : undefined}
+                    onClick={() => {
+                      set(a.id);
+                      go({ id: u.id });
+                    }}
+                  >
+                    <span className="ordinal">
+                      {a.chapter ? String(a.chapter) + "." : ""}
+                      {i + 1}
+                    </span>
+                    <span>{u.title}</span>
+                    <Dot id={u.id} />
+                    {p.done.includes(u.id) && <Check size={14} aria-label="已学完" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        <button className="self-link" onClick={() => open({ type: "guide" })}>
+          第 12、15 章 · 自学说明
+        </button>
+      </nav>
+      <div className="side-end">
+        <button className="progress" onClick={() => open({ type: "library", tab: "最近" })}>
+          <span>
+            <b>学习进度</b>
+            <small>
+              {p.done.length} / {units.length} 节
+            </small>
+          </span>
+          <span className="track" aria-label={"进度 " + percent + "%"}>
+            <i style={{ width: percent + "%" }} />
+          </span>
+        </button>
+        <div className="side-status">
+          <button className="offline-state" onClick={() => open({ type: "settings" })}>
+            {cache === "离线未就绪" ? <CloudOff size={16} /> : <CloudCheck size={16} />}
+            {status.includes("未能") ? "未能保存" : cache}
+          </button>
+          <button
+            className="icon"
+            title="学习设置"
+            onClick={() => open({ type: "settings" })}
+            aria-label="学习设置"
+          >
+            <Settings2 size={19} />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="notice">
+        <h3>这页暂时无法显示</h3>
+        <p>可以回到目录，或者重新打开本节。原有学习记录会保留。</p>
+        <button className="secondary" onClick={() => this.setState({ failed: false })}>
+          重新打开
+        </button>
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+function clean(n: Target): Target {
+  if (!mapUnit.has(n.id)) return home;
+  return { ...n, tab: !n.tab || (n.tab === "R 代码" && !rFor(getUnit(n.id)).length) ? lessonTabs[0] : n.tab };
+}
+
+function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target; protectedFile: boolean }) {
+  const [p, setP] = useState(loaded),
+    ref = useRef(p);
+  const [nav, navigate] = useState(clean(start));
+  const [modal, dialog] = useState<Modal | null>(null);
+  const [small, layout] = useState(matchMedia("(max-width: 959px)").matches);
+  const [sidebar, toggle] = useState(!small);
+  const [status, report] = useState(protectedFile ? "未能载入记录，当前更改只保留在本页" : "已保存到本机");
+  const [cache, offline] = useState<Offline>("校验中");
+  const scroll = useRef<HTMLDivElement>(null),
+    drawer = useRef<HTMLElement>(null);
+  const unit = getUnit(nav.id),
+    ch = chapterOf(unit.id),
+    pos = units.indexOf(unit),
+    a = lessonFor(unit.id);
+  const tab = nav.tab ?? lessonTabs[0],
+    hasR = rFor(unit).length > 0;
+  const bookmarked = p.saved.includes(unit.id),
+    done = p.done.includes(unit.id);
+  const prev = units[pos - 1],
+    next = units[pos + 1];
+  function write(data: Progress) {
+    const latest = { ...data, updated: Math.max(Date.now(), ref.current.updated + 1) };
+    ref.current = latest;
+    setP(latest);
+    if (protectedFile) return;
+    const current = latest.updated;
+    persist(latest)
+      .then(() => {
+        if (ref.current.updated === current) report("已保存到本机");
+      })
+      .catch((e) => report("未能保存。" + (e instanceof Error ? e.message : "请先导出备份。")));
+  }
+  function visit(to: Target, skip = false) {
+    const t = clean(to);
+    if (!skip) {
+      const h = address(t);
+      if (h !== location.hash) {
+        try {
+          history.pushState({}, "", h);
+        } catch {
+          location.hash = h;
+        }
+      }
+    }
+    navigate(t);
+    if (small) toggle(false);
+    dialog(t.page ? { type: "source", page: t.page } : null);
+    scroll.current?.scrollTo(0, 0);
+    const current = ref.current;
+    write({
+      ...current,
+      position: address(t),
+      visited: [t.id, ...current.visited.filter((k) => k !== t.id)],
+      seen: { ...current.seen, [t.id]: Date.now() },
+    });
+  }
+  function mark(advance: boolean) {
+    const cur = ref.current;
+    if (!cur.done.includes(unit.id)) write({ ...cur, done: [...cur.done, unit.id] });
+    if (advance) {
+      if (next) visit({ id: next.id });
+      else dialog({ type: "library", tab: "最近" });
+    }
+  }
+  function record(k: string, value: Answer) {
+    const next = { ...p, responses: { ...p.responses, [k]: value } };
+    if (answeredAll(next, unit.id) && !done) next.done = [...p.done, unit.id];
+    write(next);
+  }
+  useEffect(() => {
+    const m = matchMedia("(max-width: 959px)");
+    const change = () => {
+      layout(m.matches);
+      toggle(!m.matches);
+    };
+    m.addEventListener("change", change);
+    connect(offline);
+    if (address(start) !== location.hash)
+      try {
+        history.replaceState({}, "", address(start));
+      } catch {}
+    visit(start, true);
+    return () => m.removeEventListener("change", change);
+  }, []);
+  useEffect(() => {
+    const back = () => {
+      const t = locationFor(location.hash);
+      if (t && location.hash !== address(nav)) visit(t, true);
+    };
+    const keys = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        dialog({ type: "search" });
+        return;
+      }
+      if (!modal && e.key === "Escape" && small) toggle(false);
+    };
+    window.addEventListener("hashchange", back);
+    document.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("hashchange", back);
+      document.removeEventListener("keydown", keys);
+    };
+  });
+  useEffect(() => {
+    document.title = unit.title + " · Kstat";
+  }, [unit.id]);
+  useEffect(() => {
+    if (small && sidebar) {
+      drawer.current?.querySelector("button")?.focus();
+    }
+  }, [sidebar, small]);
+  const close = () => dialog(null),
+    onOpen = (s: string) => dialog({ type: "source", page: s });
+  const props = { unit, nav, go: visit, openSource: onOpen };
+  const SourceIcon = Files;
+  return (
+    <div
+      className={"shell" + (sidebar ? " with-nav" : "")}
+      style={{ "--font-factor": p.size } as React.CSSProperties}
+    >
+      {!(small && sidebar) && (
+        <button className="skip-course" onClick={() => scroll.current?.focus()}>
+          跳到本节内容
+        </button>
+      )}
+      {small && sidebar && (
+        <button className="dimmer" aria-label="关闭课程目录" onClick={() => toggle(false)} />
+      )}
+      <aside className="sidebar" hidden={!sidebar} ref={drawer}>
+        <Sidebar
+          go={visit}
+          unit={unit}
+          p={p}
+          open={dialog}
+          cache={cache}
+          status={status}
+          onClose={() => toggle(false)}
+        />
+      </aside>
+      <div className="workspace" inert={small && sidebar}>
+        <header className="topbar">
+          <button
+            className="icon"
+            title="课程目录"
+            aria-label="课程目录"
+            aria-expanded={sidebar}
+            onClick={() => toggle(!sidebar)}
+          >
+            {small ? <Menu size={22} /> : sidebar ? <PanelLeftClose size={20} /> : <PanelLeft size={20} />}
+          </button>
+          <button
+            className="crumb"
+            onClick={() => {
+              toggle(true);
+              drawer.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+            }}
+          >
+            <span>{chapterName(ch.chapter)}</span>
+            <ChevronRight size={14} />
+            <strong>{ch.title}</strong>
+          </button>
+          <div className="top-actions">
+            {(small || !sidebar) && (
+              <button className="icon" aria-label="搜索课程" onClick={() => dialog({ type: "search" })}>
+                <Search size={19} />
+              </button>
+            )}
+            <button
+              className="source-trigger"
+              onClick={() => onOpen(pageId(unit.id, unit.start))}
+              title="查看课件原页"
+              aria-label={"原课件 " + sourceRange(unit.start, unit.end) + " 页"}
+            >
+              <SourceIcon size={17} />
+              <span>原课件</span>
+              <small>{sourceRange(unit.start, unit.end)} 页</small>
+            </button>
+            <i />
+            <button
+              title="单元笔记"
+              aria-label="单元笔记"
+              className={"icon" + (p.notes[unit.id] ? " is-noted" : "")}
+              onClick={() => dialog({ type: "notes" })}
+            >
+              <NotebookPen size={19} />
+            </button>
+            <button
+              className="icon"
+              title={bookmarked ? "取消收藏" : "收藏本节"}
+              aria-label="收藏本节"
+              aria-pressed={bookmarked}
+              onClick={() =>
+                write({
+                  ...p,
+                  saved: bookmarked ? p.saved.filter((x) => x !== unit.id) : [unit.id, ...p.saved],
+                })
+              }
+            >
+              <Bookmark size={20} fill={bookmarked ? "currentColor" : "none"} />
+            </button>
+          </div>
+        </header>
+        <div className="scroll" role="main" ref={scroll} tabIndex={-1}>
+          <div className="lesson">
+            {status.includes("未能") && (
+              <button className="save-error" onClick={() => dialog({ type: "settings" })}>
+                {status} · 备份
+              </button>
+            )}
+            {cache === "新版已下载" && (
+              <button className="update" onClick={() => location.reload()}>
+                课程更新已下载，点击载入
+              </button>
+            )}
+            <div className="headline">
+              <div className="title-with-mark">
+                <h1>
+                  <span>{numOf(unit.id)}</span>
+                  {unit.title}
+                </h1>
+                <UnitFlag id={unit.id} open={onOpen} />
+              </div>
+              <div className="pager" aria-label="单元导航">
+                <button
+                  className="icon"
+                  disabled={!prev}
+                  aria-label="上一节"
+                  onClick={() => visit({ id: prev.id })}
+                >
+                  <ArrowLeft size={18} />
+                </button>
+                <span>
+                  {indexOf(unit.id)} / {ch.units.length}
+                </span>
+                <button
+                  className="icon"
+                  disabled={!next}
+                  aria-label="下一节"
+                  onClick={() => visit({ id: next.id })}
+                >
+                  <ArrowRight size={18} />
+                </button>
+              </div>
+            </div>
+            <p className="goal">{a.goal}</p>
+            <div className="lesson-tabs" role="navigation" aria-label="学习方式">
+              {lessonTabs
+                .filter((t) => t !== "R 代码" || hasR)
+                .map((t) => {
+                  const Icon = names[t];
+                  return (
+                    <button
+                      key={t}
+                      aria-current={t === tab ? "page" : undefined}
+                      onClick={() => visit({ id: unit.id, tab: t })}
+                    >
+                      <Icon size={18} />
+                      {t}
+                      {t === "随堂练习" && answeredAll(p, unit.id) && <Check size={15} />}
+                    </button>
+                  );
+                })}
+            </div>
+            {unit.bookSection && (
+              <div className="supplement">
+                {unit.scope === "提纲待补" ? "原页仅列提纲 · 教材补充" : "含指定自学内容"}　教材{" "}
+                {unit.bookSection}
+              </div>
+            )}
+            <div className="learning" key={address(nav)}>
+              <ErrorBoundary>
+                {tab === "互动演示" ? (
+                  <>
+                    <Interactive id={unit.id} n={indexOf(unit.id)} go={(id) => visit({ id })} />
+                    <Recall unit={unit} go={visit} />
+                  </>
+                ) : tab === "知识讲解" ? (
+                  <Article {...props} />
+                ) : tab === "例题推演" ? (
+                  <Cases {...props} />
+                ) : tab === "R 代码" ? (
+                  <RStudy {...props} />
+                ) : (
+                  <Quiz {...props} p={p} record={record} next={() => mark(true)} />
+                )}
+              </ErrorBoundary>
+            </div>
+            {important(unit.id) && (
+              <div className="next-priority">
+                <button className="text" onClick={() => dialog({ type: "emphasis" })}>
+                  <Highlighter size={16} />
+                  重点复习
+                </button>
+                <button
+                  className="text"
+                  onClick={() => {
+                    const j = mainList.findIndex((u) => u.id === unit.id);
+                    if (j === mainList.length - 1) dialog({ type: "emphasis" });
+                    else visit({ id: mainList[j + 1].id, tab: "知识讲解" });
+                  }}
+                >
+                  {unit.id === mainList.at(-1)?.id ? "回到重点目录" : "下一个重点"}
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            )}
+            <footer className="unit-end">
+              <button className="text alt" disabled={!prev} onClick={() => visit({ id: prev.id })}>
+                <ArrowLeft size={17} />
+                上一节
+              </button>
+              <button
+                className={"text" + (done ? " finished" : "")}
+                onClick={() =>
+                  done ? write({ ...p, done: p.done.filter((v) => v !== unit.id) }) : mark(false)
+                }
+              >
+                {done ? <CircleCheck size={18} /> : <BookOpenCheck size={18} />}
+                {done ? "已学完" : "标为已学完"}
+              </button>
+              <button
+                className="text"
+                onClick={() => (next ? visit({ id: next.id }) : dialog({ type: "library", tab: "错题" }))}
+              >
+                {next ? "下一节" : "查看错题"}
+                {next && <span> · {next.title}</span>} <ArrowRight size={17} />
+              </button>
+            </footer>
+          </div>
+        </div>
+      </div>
+      {modal?.type === "search" && <Finder close={close} go={visit} />}
+      {modal?.type === "source" && (
+        <Reader start={modal.page ?? pageId(unit.id, unit.start)} close={close} go={visit} />
+      )}
+      {modal?.type === "library" && <MyStudy p={p} close={close} go={visit} tab={modal.tab} />}
+      {modal?.type === "settings" && (
+        <Preferences p={p} write={write} close={close} status={status} cache={cache} open={dialog} />
+      )}
+      {modal?.type === "guide" && <Guide close={close} go={visit} />}
+      {modal?.type === "about" && <About close={close} />}
+      {modal?.type === "emphasis" && (
+        <Dialog title="重点复习" dismiss={close} style="emphasis">
+          <Priorities go={visit} done={p.done} />
+        </Dialog>
+      )}
+      {modal?.type === "notes" && (
+        <NotePad
+          p={p}
+          unit={unit}
+          close={close}
+          save={(text) => {
+            const notes = { ...p.notes };
+            if (text) notes[unit.id] = text;
+            else delete notes[unit.id];
+            write({ ...p, notes });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+async function run() {
+  let p = initial(),
+    protectedFile = false;
+  try {
+    p = await readProgress();
+  } catch {
+    protectedFile = true;
+  }
+  const start = locationFor(location.hash) ?? recentPosition(p);
+  createRoot(document.getElementById("app")!).render(
+    <ErrorBoundary>
+      <App loaded={p} start={start} protectedFile={protectedFile} />
+    </ErrorBoundary>,
+  );
+}
+run();
