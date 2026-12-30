@@ -34,3 +34,45 @@ test("同一符号在不同章节按该节语境阅读", () => {
   assert.match(reads("C06-U05", String.raw`|P-\alpha|`), /P 值/);
   assert.doesNotMatch(reads("C14-U10", String.raw`\prod_j s_j`), /标准差/);
 });
+
+test("n−1 在分位数、二项次数、两两比较与排列中分别计数", () => {
+  for (const [id, formula, expected] of [
+    ["C02-U06", "h=1+(n-1)p", /间隔/],
+    ["C03-U11", "np(1-p)^{n-1}", /剩余次数/],
+    ["C11-U06", "n(n-1)/2", /可配对/],
+    ["C14-U08", "n!(n-1)!", /阶乘/],
+  ]) {
+    const entries = notations([formula], id);
+    assert.ok(
+      entries.some(([, title]) => expected.test(title)),
+      id,
+    );
+    assert.ok(
+      entries.every(([, , why]) => !why.includes("自由度")),
+      id,
+    );
+  }
+  for (const id of ["C02-U09", "C04-U04", "C05-U08", "C07-U02", "C08-U01"]) {
+    assert.match(reads(id, "s^2=SS/(n-1)"), /自由度/);
+  }
+});
+test("尾面积、标准误和秩相关随公式含义解读", () => {
+  const tail = reads("C04-U09", String.raw`F_{\alpha,a,b}=1/F_{1-\alpha,b,a}`);
+  assert.match(tail, /右尾面积/);
+  assert.match(tail, /方差比/);
+  assert.doesNotMatch(tail, /预先选定/);
+  assert.match(reads("C06-U08", String.raw`\alpha=0.05`), /预先选定/);
+  assert.match(reads("C09-U08", "q=R/s"), /标准误/);
+  assert.doesNotMatch(reads("C09-U08", "q=R/s"), /样本标准差/);
+  for (const expr of ["r_s=1", "r_{s}=0.9"]) {
+    assert.match(reads("C11-U05", expr), /斯皮尔曼/);
+    assert.doesNotMatch(reads("C11-U05", expr), /样本标准差/);
+  }
+  assert.doesNotMatch(reads("C14-U04", "d_s+d_b+d_e"), /样本标准差/);
+  assert.match(reads("C09-U09", "e_{3,8}=36.875"), /组内残差/);
+  assert.match(reads("C11-U02", "r=0"), /皮尔逊/);
+  assert.match(reads("C07-U02", "t=2.897"), /检验统计量/);
+  assert.doesNotMatch(reads("C02-U07", "(at+bt)/(2t)"), /检验统计量/);
+  assert.doesNotMatch(reads("C09-U05", "MS_t/MS_e"), /检验统计量/);
+  assert.match(reads("C02-U06", String.raw`j=\lfloor h\rfloor`), /向下取整/);
+});
