@@ -79,8 +79,10 @@ for stage in "${stages[@]+"${stages[@]}"}";do
   if [[ "$stage" != first ]];then
     bounded 60 xcrun simctl terminate "$sim" "$appID"
   fi
-  bounded 105 xcrun simctl launch "$sim" "$appID" "--verify-$stage"
-  for i in {1..260};do
+  # Cold WebKit initialization on a busy simulator can exceed a minute.
+  # A failure result still fails the run as soon as it is written.
+  bounded 245 xcrun simctl launch "$sim" "$appID" "--verify-$stage"
+  for i in {1..960};do
     if [[ -s "$file" ]];then break;fi
     sleep .25
   done

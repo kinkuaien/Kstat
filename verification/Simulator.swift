@@ -15,16 +15,18 @@ extension CourseView.Coordinator {
         let script = #"""
         const one = s => document.querySelector(s)
         const delay = t => new Promise(ok=>setTimeout(ok,t))
-        async function wait(pred, msg) {
-            for (let n = 0; n < 100; ++n) {
+        async function wait(pred, msg, attempts = 100) {
+            for (let n = 0; n < attempts; ++n) {
                 if(pred())return
                 await delay(75)
             }
             throw Error(msg + ' · ' + document.body.innerText.slice(-140))
         }
         const check = (v,m)=>{ if(!v)throw Error(m) }
-        await wait(()=>one('h1'), '启动失败')
-        await delay(500)
+        // The initial render precedes the effect that publishes the restored URL.
+        // Wait for readiness, then assert the exact route without changing it.
+        await wait(()=>one('h1'), '启动失败', 400)
+        await wait(()=>location.hash.length > 0, '课程地址未就绪', 200)
         const click = s => { const b=one(s);check(b, s);b.click() }
         const tap=async label=>{
             const find=()=>[...document.querySelectorAll('dialog button')].find(el=>el.textContent.trim().startsWith(label))
@@ -95,7 +97,9 @@ extension CourseView.Coordinator {
             await tap('开始练习')
             await wait(()=>one('dialog .choices button'), '未作答练习')
             click('dialog .choices button')
-            check((await read()).round?.input==='0','专项练习选项未保存')
+            const snapshot = await read()
+            check(snapshot.position==='#/C02-U09/3', '练习前的学习位置未保存')
+            check(snapshot.round?.input==='0','专项练习选项未保存')
             click('dialog button[aria-label=关闭]')
             await delay(150)
         }
@@ -106,6 +110,7 @@ extension CourseView.Coordinator {
             check(one('.feedback') && one('button[aria-label=收藏本节]').getAttribute('aria-pressed')==='true','答题或书签丢失')
             verified.push('resume')
             const saved = await read()
+            check(saved.position===location.hash,'学习位置与本机记录不一致')
             check(saved.verified?.['C02-U09']?.value===4,'独立验证未恢复')
             check(saved.paths?.['C02-U09']?.choice===1 && saved.paths['C02-U09'].values[0]===10, '分步参数或自检未恢复')
             check(saved.paths['C02-U09'].values[2]===12 && saved.paths['C02-U09'].values[3]===20, '点选与抽取数未恢复')
