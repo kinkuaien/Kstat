@@ -1,17 +1,7 @@
 import { openDB } from "idb";
-import { grade, validAnswer } from "./grading.ts";
-import {
-  address,
-  getUnit,
-  keyFor,
-  lessonFor,
-  locationFor,
-  mapUnit,
-  packInfo,
-  release,
-  units,
-  type Target,
-} from "./course.ts";
+import { packInfo, release } from "./course.ts";
+import { initial, decode, type Progress } from "./progress.ts";
+export * from "./progress.ts";
 
 declare global {
   interface Window {
@@ -38,138 +28,6 @@ let source = false,
   expected = 0;
 const pageKey = (id: string) => sourceKey + "/" + id;
 let backend: "app" | "browser" | "local" | "none" = "none";
-
-export type Answer = { tries: number; correct: boolean; wasWrong: boolean; last: string; when: number };
-export type Progress = {
-  schema: 1;
-  app: "Kstat";
-  updated: number;
-  position: string;
-  visited: string[];
-  done: string[];
-  saved: string[];
-  responses: Record<string, Answer>;
-  notes: Record<string, string>;
-  size: number;
-  seen: Record<string, number>;
-};
-export function initial(): Progress {
-  return {
-    schema: 1,
-    app: "Kstat",
-    updated: 0,
-    position: "#/" + units[0].id + "/0",
-    visited: [],
-    done: [],
-    saved: [],
-    responses: {},
-    notes: {},
-    size: 1,
-    seen: {},
-  };
-}
-const ids = (val: unknown) => Array.isArray(val) && val.every((x) => typeof x === "string" && mapUnit.has(x));
-const stamp = (n: unknown) => Number.isSafeInteger(n) && Number(n) >= 0;
-const validSet = new Set(units.flatMap((u) => lessonFor(u.id).questions.map((_, i) => keyFor(u.id, i))));
-export function decode(text: string): Progress {
-  if (text.length > 2_000_000) throw Error("文件过大");
-  const p = JSON.parse(text);
-  if (
-    !p ||
-    p.app !== "Kstat" ||
-    p.schema !== 1 ||
-    !stamp(p.updated) ||
-    typeof p.position !== "string" ||
-    !locationFor(p.position) ||
-    !ids(p.visited) ||
-    !ids(p.done) ||
-    !ids(p.saved) ||
-    ![1, 1.1, 1.2].includes(p.size) ||
-    [p.responses, p.notes, p.seen].some((v) => !v || typeof v !== "object" || Array.isArray(v))
-  )
-    throw Error("这不是可识别的 Kstat 学习记录。");
-  const safe = initial();
-  for (const [k, a] of Object.entries(p.responses) as [string, Answer][]) {
-    if (
-      !validSet.has(k) ||
-      !a ||
-      !stamp(a.tries) ||
-      !stamp(a.when) ||
-      a.tries < 1 ||
-      typeof a.correct !== "boolean" ||
-      typeof a.wasWrong !== "boolean" ||
-      typeof a.last !== "string" ||
-      a.last.length > 160
-    )
-      throw Error("题目记录有误");
-    const [unit, no] = k.split("/q"),
-      question = lessonFor(unit).questions[Number(no)];
-    if (!validAnswer(question, a.last) || grade(question, a.last) !== a.correct || (!a.correct && !a.wasWrong))
-      throw Error("题目记录和作答不符");
-    safe.responses[k] = {
-      tries: a.tries,
-      correct: a.correct,
-      when: a.when,
-      wasWrong: a.wasWrong,
-      last: a.last,
-    };
-  }
-  for (const [k, t] of Object.entries(p.notes)) {
-    if (!mapUnit.has(k) || typeof t !== "string" || t.length > 2000) throw Error("笔记格式不正确");
-    safe.notes[k] = t;
-  }
-  for (const [k, n] of Object.entries(p.seen)) {
-    if (!mapUnit.has(k) || !stamp(n)) throw Error("学习位置有误");
-    safe.seen[k] = Number(n);
-  }
-  return {
-    ...safe,
-    updated: p.updated,
-    size: p.size,
-    position: address(locationFor(p.position)!),
-    visited: [...new Set<string>(p.visited)],
-    saved: [...new Set<string>(p.saved)],
-    done: [...new Set<string>(p.done)],
-  };
-}
-export function merge(a: Progress, b: Progress): Progress {
-  const union = (x: string[], y: string[]) => [...new Set([...x, ...y])];
-  const responses = { ...a.responses },
-    notes = { ...a.notes },
-    seen = { ...a.seen };
-  for (const [id, item] of Object.entries(b.responses)) {
-    const old = responses[id];
-    if (!old) {
-      responses[id] = item;
-      continue;
-    }
-    const keep = old.when >= item.when ? old : item;
-    responses[id] = {
-      ...keep,
-      tries: Math.max(item.tries, old.tries),
-      wasWrong: old.wasWrong || item.wasWrong,
-    };
-  }
-  for (const [id, text] of Object.entries(b.notes)) {
-    if (!notes[id]) notes[id] = text;
-    else if (!notes[id].includes(text)) {
-      const next = notes[id] + "\n\n" + text;
-      if (next.length > 2000)
-        throw Error(getUnit(id).title + " 的合并笔记超过 2,000 字，已保留原记录。请先精简笔记。");
-      notes[id] = next;
-    }
-  }
-  for (const [id, n] of Object.entries(b.seen)) seen[id] = Math.max(n, seen[id] ?? 0);
-  return {
-    ...a,
-    visited: union(a.visited, b.visited),
-    done: union(a.done, b.done),
-    saved: union(a.saved, b.saved),
-    responses,
-    notes,
-    seen,
-  };
-}
 
 export async function readProgress() {
   let content: string | null = null;
@@ -284,8 +142,3 @@ export async function removeSource() {
   }
   source = false;
 }
-export const countCompleted = (p: Progress, id: string) =>
-  lessonFor(id).questions.filter((_, i) => p.responses[keyFor(id, i)]?.correct).length;
-export const answeredAll = (p: Progress, id: string) =>
-  countCompleted(p, id) === lessonFor(id).questions.length;
-export const recentPosition = (p: Progress): Target => locationFor(p.position) ?? { id: units[0].id };

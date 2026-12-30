@@ -40,6 +40,18 @@ function ok(cond: boolean) {
 export const invZ = (p: number) => normalQuantile(p, 0, 1);
 export const zCDF = (x: number) => normalCDF(x, 0, 1);
 
+// On the right, subtract the two survival probabilities. Both CDFs
+// can round to 1 even while there is a measurable interval between them.
+export function normalParts(a: number, b: number, mu = 0, sd = 1) {
+  ok([a, b, mu, sd].every(Number.isFinite) && a <= b && sd > 0);
+  const za = (a - mu) / sd,
+    zb = (b - mu) / sd;
+  const left = zCDF(za),
+    right = zCDF(-zb);
+  const middle = za >= 0 ? zCDF(-za) - right : zCDF(zb) - left;
+  return { left, middle, right, za, zb };
+}
+
 export function distribution(family: Family, df = 8, df2 = 12) {
   ok(df > 0 && df2 > 0);
   switch (family) {

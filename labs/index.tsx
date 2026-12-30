@@ -12,7 +12,7 @@ import { Allocation, Arrangement, Columns, Ortho, SamplingPlan, SplitPlot } from
 import type { LabProps } from "./ui.tsx";
 import { Review, Reflection } from "./summary.tsx";
 
-export function Interactive({ id, n, go }: LabProps) {
+export function Interactive({ id, n, go, preset }: LabProps & { preset?: "height" }) {
   if (id === "C01-U01" || id === "C01-U04" || id === "SUM-U02") return <Field mode={n} />;
   if (id === "C01-U02") return <Timeline />;
   if (id === "C01-U03") return <SmallDifference />;
@@ -27,7 +27,7 @@ export function Interactive({ id, n, go }: LabProps) {
     if (n === 1 || n === 5) return <Dice start={n === 1} />;
     if (n === 3) return <Events />;
     if (n === 4) return <MassDensity />;
-    if (n === 6 || n === 13) return <Normal mode={n} />;
+    if (n === 6 || n === 13) return <Normal mode={n} initialHeight={n === 13 && preset === "height"} />;
     if (n === 7) return <Winnings />;
     if (n === 8) return <Affine />;
     if (n === 12) return <Urn />;

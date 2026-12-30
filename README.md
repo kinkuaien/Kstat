@@ -1,24 +1,49 @@
-# Kstat v0.2.1
+# Kstat v0.3.0
 
-Kstat 是面向初学者的生物统计学互动教材。拖动散点看回归线怎样变化，反复抽样观察均值分布，再通过分步例题和即时反馈练习独立解题。全程无需账号、在线 AI 或本地 R 环境。
+Kstat 是面向初学者的生物统计学互动教材。拖动散点看回归线怎样变化，反复抽样观察均值分布，再用公式速查、分步例题和专项练习检验自己能否独立解题。全程无需账号、在线 AI 或本地 R 环境。
 
 ## 选择使用方式
 
 | 入口 | 怎么用 |
 | --- | --- |
 | [打开网页版](https://kstat-4q2.pages.dev/) | Mac 或 iPad 浏览器直接使用。iPad 还可通过 Safari 分享菜单添加到主屏幕，无需签名。 |
-| [下载离线 HTML](https://github.com/kinkuaien/Kstat/releases/download/v0.2.1/Kstat.v0.2.1.html) | 在电脑上保存后用 Safari 或 Chrome 打开，无需安装，也无需首次联网。 |
-| [下载 iPad 未签名 IPA](https://github.com/kinkuaien/Kstat/releases/download/v0.2.1/Kstat.v0.2.1.ipa) | 适用于 iPadOS 16 及以上的 arm64 iPad。普通设备需自行签名后安装，无法直接点击安装。 |
+| [下载离线 HTML](https://github.com/kinkuaien/Kstat/releases/download/v0.3.0/Kstat.v0.3.0.html) | 在电脑上保存后用 Safari 或 Chrome 打开，无需安装，也无需首次联网。 |
+| [下载 iPad 未签名 IPA](https://github.com/kinkuaien/Kstat/releases/download/v0.3.0/Kstat.v0.3.0.ipa) | 适用于 iPadOS 16 及以上的 arm64 iPad。普通设备需自行签名后安装，无法直接点击安装。 |
 
-**公开版不含老师的课件原图和 PDF。** 保留 134 节互动教学、40 道课件编号例题、297 道随堂练习、26 段 R 示例和 739 页的页码索引。下载请看 [GitHub Releases](https://github.com/kinkuaien/Kstat/releases/tag/v0.2.1)，其中 Source code 是开发用源码。
+**公开版不含老师的课件原图和 PDF。** 保留 134 节互动教学、40 道课件编号例题、297 道随堂练习、26 段 R 示例和 739 页的页码索引。下载请看 [GitHub Releases](https://github.com/kinkuaien/Kstat/releases/tag/v0.3.0)，其中 Source code 是开发用源码。
+
+## 先试一道题
+
+打开[第 3.13 节的株高例题](https://kstat-4q2.pages.dev/#/C03-U13/0/height)。植株平均高 20 厘米，方差为 4 平方厘米，超过 24 厘米的约占多少？
+
+1. 点「右尾」看紫色区域，再点「标准化 z」。24 厘米换成了 2 个标准差，右尾概率仍约为 2.275%。
+2. 在「中央 95%」和「±2σ」之间切换。前者两边各留 2.5%，后者两边各留约 2.275%。点「累积分布 F(x)」看相同概率怎样从纵轴读出。
+3. [试做本节第 2 题](https://kstat-4q2.pages.dev/#/C03-U13/3/1)。提交后可以展开「回看考点」，检查标准化的分母应该用什么。
+
+![Kstat 的株高例题，右侧可改变均值、标准差和两个界限](https://raw.githubusercontent.com/kinkuaien/Kstat/main/docs/height.png)
 
 ## 使用
 
 1. 在左栏点章节名和小节。每节可先做「互动演示」，再看「知识讲解」，在「例题推演」先写草稿、逐步揭晓，最后独立完成「随堂练习」。有 R 示例时会多出「R 代码」。
 2. 在「重点复习」选择红字、蓝字、淡字或正文标色。红蓝同为重点，默认合并显示。淡字留到后面复习，普通文字仍保留。标记按课程总结第 3–15 页对应到单元，正文中的红蓝词句另按原页定位。在「原课件」按页码查看关联讲解。
-3. 按 ⌘ K 或 Ctrl K 搜索。可试 `标准误`、`式10.45`、`例8.9`、`C02-P026`、`cor.test`。点正文页码可看原文件位置。课件页脚可能连续几张相同，界面会同时标出物理页和渐进顺序。
-4. 用「我的学习」查看最近学习、错题、收藏、笔记和编号例题。每节全部答对会自动完成，也可手动标记。例题草稿只留在当前例题，需保留的思路可写到「单元笔记」。
-5. 进度默认分设备、分浏览器保存。切换设备、准备清理数据或重装前，在「学习设置」导出 JSON，在另一端导入并确认合并。相同题目保留时间较新的答案，收藏和已学记录合并，不同笔记并存。备份不含原页。网页版若提示其他窗口已更新，先导出本页记录，刷新后再合并。
+3. 用 ⌘ K 或 Ctrl K 打开「搜索课程」。在「全部」试试 `例8.9`、`C02-P026` 或 `cor.test`。在「公式速查」输入 `式2.13`、`σ` 或 `标准误`，展开公式和符号，再点「查看讲解」。公式编号来自关联的课件页，同一页可能包含多条推导。「找练习」支持按题干和单元名称查找，打开时隐藏上次答案。
+4. 「我的学习」提供学习总览、错题、最近学习、收藏、笔记和编号例题。每节全答对会自动标为学完，手动标记学完不会增加答对题数。每道题按最新一次提交统计。
+5. 例题草稿、分步解答进度、读到的讲解段落和未提交的练习都会保存在本机。在同一节切换到其他标签，回来时仍能接着操作图表。刷新或换节后图表恢复初始参数。阅读时再次点「知识讲解」可回到开头。
+
+### 复习和订正
+
+从「我的学习」进入「专项练习」或选择某章，也可以在「重点复习」选好范围后点「练习所选范围」。每轮可选 5 题、10 题、20 题或全部，题数不足时取当前范围内的全部题目。
+
+- **综合练习**优先安排待订正的题，再按不同章节和题型穿插新题，最后回顾较早答对的题。
+- **待订正**只选最近一次答错的题。**曾经答错**还包括已经订正的题。**未作答**只选没有提交记录的题。
+- 作答后可在题目下展开讲解和公式。关闭练习可稍后继续，结果页可单独重做这一轮的错题。同一设备只保存一轮，开始新一轮前会提示替换未完成的练习。
+- 数值题支持小数、分数和全角数字。对能匹配的常见错答会额外提示检查哪一步。例如把样本方差当成标准差，会提醒核对单位和开平方。其他错答照常显示解法和参考答案。
+
+### 升级和换设备
+
+v0.3.0 可以直接读取 v0.2 系列的学习记录。网页看到「课程更新已下载」后点击载入即可。进度分设备和浏览器保存在本地。换设备、更换离线文件、清除网站数据或重新签名安装前，在「学习设置」导出 JSON，再在新版导入并确认合并。
+
+相同题目和草稿保留时间较新的记录，收藏和已学记录合并，不同笔记并存。两边都有专项练习时优先保留本机这一轮。备份包含个人笔记、草稿和答题情况，不含课件原页，请自行妥善保管。若网页提示其他窗口已保存进度，先导出本页记录，刷新后再合并。
 
 ### 几个上手的操作
 
@@ -36,9 +61,9 @@ Kstat 是面向初学者的生物统计学互动教材。拖动散点看回归�
 
 ## 内容与核验范围
 
-- 现有 14 份课件为 PDF。第 1–11、13、14 章和总结分成 134 节，保留 739 个物理页和 79 组渐进展示。[课件索引](planning/course-map.json)记录原文件名、内容指纹、页脚、单元、题号和章节范围。第 12 章协方差分析、第 15 章 R 语言基础在总结中列为淡字自学。原目录没有这两章的独立课件，「课程说明」列出教材页码和学习起点。
-- [课程内容](course/)包含 527 段讲解、1,247 条数学表达式。679 个物理页直接对应讲解，剩余 60 页均为封面或目录，保留页码索引。168 个带公式编号的物理页都有公式讲解。[标色索引](course/emphasis.json)定位 254 个有标色的页面。总结映射含 54 节红字、10 节蓝字、14 节淡字。
-- 每节一题示例，另有 [40 道课件编号例题](course/worked.json)共 184 步。297 道随堂题包含 184 道选择和 113 道数值题，其中 17 道需要读图或定位数值。[16 条原页核对说明](planning/review.json)列出原页差异、计算条件和复算方法。保留老师原解，避免把待确认的说法作为唯一判题依据。
+- 现有 14 份课件为 PDF。第 1–11、13、14 章和总结分成 134 节，为 739 个物理页和 79 组渐进展示保留索引。[课件索引](planning/course-map.json)记录原文件名、内容指纹、页脚、单元、题号和章节范围。第 12 章协方差分析、第 15 章 R 语言基础在总结中列为淡字自学。原目录没有这两章的独立课件，「课程说明」列出教材页码和学习起点。
+- [课程内容](course/)包含 527 段讲解，其中 423 段有公式，共 1,247 条数学表达式。679 个物理页直接对应讲解，剩余 60 页均为封面或目录，保留页码索引。168 个带公式编号的物理页都有公式讲解。[标色索引](course/emphasis.json)定位 254 个有标色的页面。总结映射含 54 节红字、10 节蓝字、14 节淡字。
+- 每节一题示例，另有 [40 道课件编号例题](course/worked.json)共 184 步。297 道随堂题包含 184 道选择和 113 道数值题，其中 17 道需要读图或定位数值。[题目与讲解的对应关系](course/question-blocks.json)按题序记录每题所在单元的讲解段序号，从 1 开始。[数值题错答提示](course/number-hints.json)按单元与题号组织，包含 181 条提示。[16 条原页核对说明](planning/review.json)列出原页差异、计算条件和复算方法。保留老师原解，避免把待确认的说法作为唯一判题依据。
 - [26 段 R 示例](course/r.json)展示输入、代码、核对过的输出和图解。随机示例区分固定种子和原页结果。R 代码可以复制到本机复现，学习端不执行任意 R 代码。所有数值练习另用 [独立 R 算式](verification/quiz.R)核对，测试不依赖在线计算服务。
 - 自动检查能确认页码链路、公式排版、给定数据的计算及交互流程。教师对每个推导和补充解释的审定、新手学习效果及签名后的 iPad 真机体验仍需分开评估。
 
@@ -59,11 +84,11 @@ npm run serve
 
 ### 构建公开下载版
 
-在装有 Xcode 和 iOS SDK 的 Mac 上执行 `npm run build:public`，输出位于 `outputs/public/Kstat v0.2.1/`。只分发通过检查的 HTML 和 IPA。不要上传个人构建产物、原课件或本机缓存。
+在装有 Xcode 和 iOS SDK 的 Mac 上执行 `npm run build:public`，输出位于 `outputs/public/Kstat v0.3.0/`。只分发通过检查的 HTML 和 IPA。不要上传个人构建产物、原课件或本机缓存。
 
 ### 个人版原页与 iPad（仅限本机）
 
-本机已有 `.local/reader/content.b64` 时可直接运行 `npm run build:ios`。从源码压缩包开始时，先执行 `npm run restore:slides -- "/本机路径/Kstat v0.2.1.html"` 可恢复原页。此命令只读取与本版指纹相符的图像数据，不运行 HTML 中的脚本。
+本机已有 `.local/reader/content.b64` 时可直接运行 `npm run build:ios`。从源码压缩包开始时，先执行 `npm run restore:slides -- "/本机路径/Kstat v0.3.0.html"` 可恢复原页。此命令只读取与本版指纹相符的图像数据，不运行 HTML 中的脚本。
 
 若需从 PDF 重新生成原页，使用 Python 3、PyMuPDF 和 cwebp。本次使用 PyMuPDF 1.28.2 与 cwebp 1.6.0。以下变量指向包含 14 份原课件的目录，原件只读。
 
@@ -77,11 +102,11 @@ cmp .local/reader/manifest.json planning/page-index.json
 若原文件变化，须先更新页码映射和讲解再重新制图。若只有渲染版本变化，确认页面无误后，用新清单更新 `planning/page-index.json` 并按新版本重建各端，已有原页包须与对应版本使用。
 
 - 只构建网站和单文件 HTML 可用 `npm run build:private`。
-- 在安装了完整 Xcode 和 iOS SDK 的 Mac 上运行 `npm run build:ios`，会一并构建网页、HTML、Swift 工程和 IPA。本次使用 Xcode 27.3。真机包为 `app.kstat.biostatistics`，Build 201，设备族仅 iPad。网页壳直接加载包内资源，断网也可打开。网页更新不会自动替换已打包的应用。
+- 在安装了完整 Xcode 和 iOS SDK 的 Mac 上运行 `npm run build:ios`，会一并构建网页、HTML、Swift 工程和 IPA。本次使用 Xcode 27.3。真机包为 `app.kstat.biostatistics`，Build 300，设备族仅 iPad。网页壳直接加载包内资源，断网也可打开。网页更新不会自动替换已打包的应用。
 - 用 `npm run test:release` 检查归档版本、arm64 真机平台、签名状态、页面和资源一致性。也可以在交付目录独立运行校验。
 
 ```sh
-(cd "outputs/Kstat v0.2.1" && shasum -a 256 -c "Kstat v0.2.1.sha256")
+(cd "outputs/Kstat v0.3.0" && shasum -a 256 -c "Kstat v0.3.0.sha256")
 ```
 
 ### 统计、网页和模拟器验证
@@ -92,19 +117,20 @@ npm run test:r -- "$PRIBIOSTATR_DIR"
 npm run test:browser
 npm run test:controls
 npm run test:a11y
-npm run test:ios
+KSTAT_PUBLIC=1 npm run test:ios
 ```
 
-- `npm test` 会检查 TypeScript、课件映射、KaTeX、题目和本地 R 基准。`test:course-r` 使用 Rscript 复算练习、逐个运行示例并核验 2,384 个离线绘图数值。`test:r` 单独以 R 重新核对 152 组参考值。`PRIBIOSTATR_DIR` 指向[教材配套仓库](https://gitee.com/mselab/PriBioStatR)提交 `2a18802dc3d1a1aabf41fc4ecc0d924d5fc497ae` 的目录。只读取指纹匹配的六份数据，核验脚本不加载该包的程序。
-- 浏览器测试使用本机 Chrome 和 Playwright 对应的 WebKit。缺少 WebKit 时可用 `npx playwright install webkit`。本地测试自行开临时端口。指定 `KSTAT_SCREENSHOTS` 可保存截图。原页导入与单文件测试需先构建私有 HTML。
-- `test:ios` 在单独的 iPad 模拟器内构建调试验证版本。设置 `XCODEGEN` 为 XcodeGen 可执行文件路径可再运行横竖屏与触控测试。测试代码不会写入正式 IPA。
+- `npm test` 会检查 TypeScript、课件映射、KaTeX、题目和本地 R 基准。`test:course-r` 使用 Rscript 复算练习、逐个运行示例并核验 2,384 个离线绘图数值，另用 pnorm 计算 680 组正态分布区间与两尾概率。`test:r` 单独以 R 重新核对 152 组参考值。`PRIBIOSTATR_DIR` 指向[教材配套仓库](https://gitee.com/mselab/PriBioStatR)提交 `2a18802dc3d1a1aabf41fc4ecc0d924d5fc497ae` 的目录。只读取指纹匹配的六份数据，核验脚本不加载该包的程序。
+- 浏览器测试使用本机 Chrome 和 Playwright 对应的 WebKit。缺少 WebKit 时可用 `npx playwright install webkit`。本地测试自行开临时端口。指定 `KSTAT_SCREENSHOTS` 可保存截图。先执行 `npm run build:public` 再运行 `node verification/browser.mjs standalone` 可断网验证公开单文件 HTML。原页导入测试只在有个人版 HTML 时执行。
+- 运行 `node verification/upgrade.mjs "/旧版公开构建/dist"` 可以把旧版和本版依次放到同一个临时本机地址，验证离线缓存切换、笔记、错题和收藏是否保留。脚本使用独立的浏览器测试环境。
+- `test:ios` 在单独的 iPad 模拟器内构建调试验证版本。上方命令检查公开版，运行前需要 `npm run build:public`。省略 `KSTAT_PUBLIC=1` 时改为验证本机个人版。设置 `XCODEGEN` 为已安装完整预设的 XcodeGen 可执行文件路径，可再运行横竖屏与触控测试。测试代码不会写入正式 IPA。
 
 ### Cloudflare Pages
 
 项目 `kstat`，生产分支 `main`。`npm run publish:pages` 使用已登录的本机 Wrangler 和 Gitleaks，核对目标域名与文件白名单后上传，随后从正式地址逐一下载并核对指纹、缓存和响应头。若 Wrangler 不在 PATH，可为本次命令设置环境变量 `WRANGLER` 指向其程序。本版使用 Wrangler 4.177.0。`npm run test:live` 只读核对线上文件，不发布。
 
 ```sh
-BASE=https://kstat-4q2.pages.dev/ node verification/browser.mjs study
+BASE=https://kstat-4q2.pages.dev/ node verification/browser.mjs study practice finder
 ```
 
 网页版可通过链接访问。禁止搜索引擎收录的设置不构成访问控制。公开构建不包含原图、学习记录、账户凭据、个人离线文件和安装包。打开课程无需第三方脚本或远程字体。

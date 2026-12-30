@@ -11,6 +11,7 @@ const remote = process.env.BASE;
 const local = remote ? null : await serve();
 const base = remote || local.url;
 const single = path.resolve("outputs", plan.release, plan.release + ".html");
+const standalone = path.resolve("outputs", "public", plan.release, plan.release + ".html");
 const tests = new Set(process.argv.slice(2));
 const run = (s) => !tests.size || tests.has(s);
 const pack = getContent(),
@@ -22,7 +23,7 @@ const screen = async (p, n) => {
   if (shots) await p.screenshot({ path: path.join(shots, n + ".png") });
 };
 const engines = { webkit, chromium };
-async function context(name, width, height, body, offline = false) {
+async function context(name, width, height, body, offline = false, file = single) {
   const engine = engines[name],
     browser = await engine.launch(
       name === "webkit" ? { headless: true } : { headless: true, channel: "chrome" },
@@ -63,7 +64,7 @@ async function context(name, width, height, body, offline = false) {
         throw Error("无法转到 " + hash);
       }, "#/" + href);
     const open = async (id = "C01-U01/0") => {
-      await p.goto((offline ? pathToFileURL(single).href : base) + "#/" + id, {
+      await p.goto((offline ? pathToFileURL(file).href : base) + "#/" + id, {
         waitUntil: "load",
         timeout: 48000,
       });
@@ -292,6 +293,19 @@ try {
     await context("webkit", 1194, 834, study);
     await context("chromium", 1440, 900, study);
   }
+  if (run("practice")) {
+    await context("webkit", 1024, 768, practice);
+    await context("chromium", 1440, 900, practice);
+    await context("chromium", 390, 844, practice);
+  }
+  if (run("finder")) {
+    await context("webkit", 1024, 768, finder);
+    await context("chromium", 1440, 900, finder);
+    await context("chromium", 390, 844, finder);
+  }
+  if (run("standalone") && (existsSync(standalone) || tests.has("standalone"))) {
+    for (const engine of ["webkit", "chromium"]) await context(engine, 1194, 834, publicFile, true, standalone);
+  }
   if (run("quiz")) await context("chromium", 1280, 860, quiz);
   if (run("backup")) await context("chromium", 1440, 900, backup);
   if (run("charts")) {
@@ -457,7 +471,8 @@ async function backup({ p, c, open, go, press, button }) {
   await press("错题");
   assert.match(await p.locator(".list-item").first().innerText(), /待订正/);
   await p.locator(".list-item").first().click();
-  await press("再试一次");
+  assert.equal(await p.locator(".feedback").count(), 0, "重做前不揭晓答案");
+  assert.equal(await p.locator(".entry input").inputValue(), "");
   await p.locator(".entry input").fill("１４／２");
   await press("提交答案");
   await p.locator(".feedback.right").waitFor();
@@ -475,13 +490,11 @@ async function backup({ p, c, open, go, press, button }) {
   assert.equal(data.responses["C02-U04/q2"].tries, 2);
   assert.ok(data.responses["C02-U04/q2"].wasWrong);
   const load = async (val) =>
-    p
-      .locator('input[aria-label="导入记录"]')
-      .setInputFiles({
-        name: "进度.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(val)),
-      });
+    p.locator('input[aria-label="导入记录"]').setInputFiles({
+      name: "进度.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(val)),
+    });
   await load({ ...data, saved: ["UNKNOWN"] });
   await p.getByText(/记录无效或版本不同/).waitFor();
   await load({ ...data, responses: { "C02-U04/q2": { ...data.responses["C02-U04/q2"], last: "1/0" } } });
@@ -503,4 +516,279 @@ async function backup({ p, c, open, go, press, button }) {
   await p.getByText("未能保存", { exact: true }).waitFor();
   await newPage.close();
   console.log("试错、分数及全角字符输入、订正、导出、拒绝损坏的记录、合并、并发保护均通过");
+}
+async function practice({ p, open, press, click, go, c, name }) {
+  await open("C03-U13/0");
+  const sidebar = async () => {
+    if (!(await p.locator(".sidebar").isVisible())) await press("课程目录");
+  };
+  const dialogButton = async (label) =>
+    click(p.locator("dialog").getByRole("button", { name: label, exact: true }).first());
+  const audit = async (key) => {
+    await p.evaluate(() => document.fonts.ready);
+    const bad = await p
+      .locator("dialog, .dialog-body, .review-body, .practice-dialog form, .chapter-meters")
+      .evaluateAll((els) =>
+        els
+          .filter((n) => n.scrollWidth > n.clientWidth + 2)
+          .map((n) => [n.className, n.scrollWidth, n.clientWidth]),
+      );
+    assert.deepEqual(bad, [], key);
+    await screen(p, name + "-" + p.viewportSize().width + "-" + key);
+  };
+  await c.setOffline(true);
+  await press("±2σ");
+  const before = await p.locator(".learning .meters").innerText();
+  assert.match(before, /95\.45/);
+  await press("知识讲解");
+  await press("互动演示");
+  assert.equal(await p.locator(".learning .meters").innerText(), before);
+  await press("载入株高例题");
+  const selected = p.locator(".area-pick [aria-pressed=true]");
+  for (const view of ["概率密度 f(x)", "标准化 z", "累积分布 F(x)"]) {
+    await press(view);
+    assert.match(await selected.innerText(), /右尾[\s\S]*2\.275%/);
+    const insight = await p.locator(".learning .insight").first().innerText();
+    assert.match(insight, /24.*厘米.*Z ＞ 2.*2\.275%/);
+    if (view === "标准化 z") await audit("height");
+  }
+  await press(/^区间/);
+  assert.match(await selected.innerText(), /95\.45/);
+  await press(/^左尾/);
+  assert.match(await selected.innerText(), /2\.275%/);
+  await press("中央 95%");
+  assert.match(await selected.innerText(), /95%/);
+  assert.match(await p.locator(".learning .insight").first().innerText(), /1.96/);
+  await press("右尾 5%");
+  assert.match(await selected.innerText(), /5%/);
+  assert.match(await p.locator(".learning .insight").first().innerText(), /1.645/);
+  await press("例题推演");
+  await press("用曲线验证株高例题");
+  assert.ok(p.url().endsWith("#/C03-U13/0/height"));
+  assert.match(await selected.innerText(), /2\.275%/);
+  await press("中央 95%");
+  await press("知识讲解");
+  await press("互动演示");
+  assert.match(await selected.innerText(), /95%/);
+  await press("例题推演");
+  await press("用曲线验证株高例题");
+  assert.match(await selected.innerText(), /2\.275%/);
+  await go("C02-U04/3/2");
+  await p.locator(".entry input").fill("5");
+  await press("例题推演");
+  await p.locator(".draft textarea").fill("先把高度相加，再除以株数。");
+  await press("查看第一步");
+  await press("随堂练习");
+  assert.equal(await p.locator(".entry input").inputValue(), "5");
+  await press("提交答案");
+  await p.locator(".feedback.wrong").waitFor();
+  await press("例题推演");
+  await p.waitForTimeout(160);
+  await p.reload();
+  assert.equal(await p.locator(".draft textarea").inputValue(), "先把高度相加，再除以株数。");
+  assert.equal(await p.locator(".walk-row").count(), 1);
+  await go("C01-U01/0");
+  await sidebar();
+  await press("我的学习");
+  await audit("overview");
+  await dialogButton("最近");
+  await click(p.locator(".library .list-item").filter({ hasText: "2.4 " }).first());
+  await p.locator(".draft textarea").waitFor();
+  assert.equal(await p.locator(".walk-row").count(), 1);
+  await sidebar();
+  await press("我的学习");
+  await dialogButton("重做错题");
+  await audit("configure");
+  await dialogButton(/开始练习.*1 题/);
+  const panel = p.locator(".review-body");
+  await panel.locator(".question-plot").waitFor();
+  assert.equal(await panel.locator(".feedback").count(), 0);
+  assert.equal(await panel.locator(".entry input").inputValue(), "");
+  await panel.locator(".entry input").fill("6");
+  await dialogButton("稍后继续");
+  await p.waitForTimeout(250);
+  await p.reload();
+  await p.locator("h1").waitFor();
+  await sidebar();
+  await click(p.locator(".side-round"));
+  assert.equal(await panel.locator(".entry input").inputValue(), "6");
+  await dialogButton("提交答案");
+  await panel.locator(".feedback.wrong").waitFor();
+  assert.match(await panel.locator(".numeric-hint").innerText(), /距离/);
+  await click(panel.locator(".check-concept summary"));
+  assert.match(await panel.locator(".check-concept").innerText(), /总量平分/);
+  await audit("recap");
+  await dialogButton("查看本轮结果");
+  await audit("missed");
+  await dialogButton("只重做本轮错题");
+  assert.equal(await panel.locator(".entry input").inputValue(), "");
+  await panel.locator(".entry input").fill("14/2");
+  await dialogButton("提交答案");
+  await panel.locator(".feedback.right").waitFor();
+  assert.equal(await panel.locator(".numeric-hint").count(), 0);
+  await dialogButton("查看本轮结果");
+  assert.match(await panel.innerText(), /本轮答对 1 \/ 1/);
+  await dialogButton("结束练习");
+  await sidebar();
+  await press("重点复习");
+  await dialogButton("蓝字");
+  await p.locator(".focus-line select").selectOption({ index: 3 });
+  await dialogButton("练习所选范围");
+  assert.equal(await panel.locator(".select select").first().inputValue(), "C03");
+  assert.equal(await panel.locator(".select select").last().inputValue(), "蓝字");
+  await dialogButton(/开始练习/);
+  const question = await panel.locator(".quiz h2").innerText();
+  assert.ok(["C03-U15", "C03-U16"].some((id) => pack.lessons[id].questions.some((q) => q.prompt === question)));
+  await click(panel.locator(".choices button").first());
+  await dialogButton("提交答案");
+  await dialogButton("下一题");
+  await audit("focus");
+  await dialogButton("另选范围");
+  await dialogButton(/开始练习/);
+  assert.equal(await panel.locator(".replace-warning").count(), 1);
+  await dialogButton("取消");
+  await click(panel.locator(".resume-link"));
+  assert.match(await panel.locator(".round-head").innerText(), /第 2 /);
+  await dialogButton("稍后继续");
+  console.log(name, p.viewportSize().width, "断网续学、草稿、图表、错题重做、回看考点、章节与蓝字练习通过");
+}
+
+async function finder({ p, open, press, click, c, name, go }) {
+  await open();
+  await c.setOffline(true);
+  const field = p.getByRole("searchbox");
+  const search = async () => {
+    await p.keyboard.press("Control+k");
+    await field.waitFor();
+    assert.ok(await field.evaluate((n) => document.activeElement === n));
+  };
+  await search();
+  await press("公式速查");
+  assert.match(await p.locator(".searcher .subtle").innerText(), /423 组公式/);
+  await press("查看更多");
+  assert.equal(await p.locator(".lookup").count(), 20);
+  await field.fill("σ");
+  await p.getByLabel("检索章节").selectOption("C03");
+  await click(p.getByLabel("仅红蓝重点"));
+  assert.ok(await p.locator(".lookup").count());
+  assert.equal(
+    await p.locator(".lookup").count(),
+    await p.locator(".lookup .priority-dot:is(.red,.blue)").count(),
+  );
+  await click(p.getByLabel("仅红蓝重点"));
+  await p.getByLabel("检索章节").selectOption("C02");
+  await field.fill("式（2.1）");
+  const hit = p.locator(".lookup").first();
+  await click(hit.locator("button[aria-expanded]").first());
+  await hit.locator(".symbols").waitFor();
+  await p.evaluate(() => document.fonts.ready);
+  assert.match(await hit.innerText(), /求和/);
+  assert.equal(await p.locator(".lookup .katex-error").count(), 0);
+  const x = await p
+    .locator(".searcher, .searcher .dialog-body,.searcher .matches,.lookup, .search-filters")
+    .evaluateAll((els) => els.filter((n) => n.scrollWidth > n.clientWidth + 2).map((n) => n.className));
+  assert.deepEqual(x, []);
+  await screen(p, name + "-" + p.viewportSize().width + "-lookup");
+  await click(hit.getByRole("button", { name: "查看讲解" }));
+  await p.locator("#section-1").waitFor();
+  assert.ok(p.url().endsWith("#/C02-U04/1/1"));
+  await click(p.locator("#section-1 .review-links button").last());
+  const current = p.url();
+  assert.ok(current.includes("#/C02-U04/3/"));
+  const quiz = pack.lessons["C02-U04"].questions[Number(current.split("/").at(-1))];
+  assert.equal(await p.locator(".quiz h2").innerText(), quiz.prompt);
+  if (quiz.kind === "number") await p.locator(".entry input").fill(String(quiz.answer));
+  else await click(p.locator(".choices button").nth(quiz.correct));
+  await press("提交答案");
+  await p.locator(".feedback.right").waitFor();
+  await search();
+  await press("找练习");
+  assert.match(await p.locator(".searcher .subtle").innerText(), /297 道练习/);
+  await field.fill(quiz.prompt);
+  await field.press("Enter");
+  await p.locator("dialog").waitFor({ state: "detached" });
+  assert.equal(p.url(), current);
+  assert.equal(await p.locator(".feedback").count(), 0);
+  await search();
+  await field.fill("标准误");
+  await field.press("ArrowDown");
+  assert.equal(
+    await p
+      .locator(".searcher [data-match]")
+      .nth(1)
+      .evaluate((n) => n.classList.contains("highlighted")),
+    true,
+  );
+  await field.fill("方差分析");
+  await field.press("Enter");
+  await p.locator("dialog.searcher").waitFor({ state: "detached" });
+  if (!(await p.locator(".sidebar").isVisible())) await press("课程目录");
+  const active = p.locator(".outline [aria-current=page]");
+  await active.waitFor();
+  await p.waitForFunction(() => {
+    const a = document.querySelector(".outline").getBoundingClientRect(),
+      b = document.querySelector(".outline [aria-current=page]").getBoundingClientRect();
+    return b.top >= a.top - 2 && b.bottom <= a.bottom + 2;
+  });
+  if (await p.getByRole("button", { name: "收起目录" }).isVisible()) await press("收起目录");
+  await press("单元笔记");
+  await p.locator("textarea").fill("别忘了看标准差的单位");
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator("dialog textarea").inputValue(), "别忘了看标准差的单位");
+  await press("放弃更改");
+  await p.locator("dialog").waitFor({ state: "detached" });
+  await go("C03-U13/1");
+  await p.waitForTimeout(120);
+  const second = p.locator("#section-2");
+  await click(second.locator(".step-tools .alt"));
+  await second.evaluate((n) => n.scrollIntoView({ block: "start" }));
+  await p.waitForFunction(() => location.hash === "#/C03-U13/1/2");
+  assert.ok((await second.locator(".katex").count()) > 1);
+  const before = await p.evaluate(() => history.length);
+  await p.locator("#section-3").evaluate((n) => n.scrollIntoView({ block: "start" }));
+  await p.waitForFunction(() => location.hash === "#/C03-U13/1/3");
+  assert.equal(await p.evaluate(() => history.length), before);
+  await p.waitForTimeout(200);
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector(".scroll")?.scrollTop > 0);
+  const anchored = await p.evaluate(
+    () =>
+      document.querySelector("#section-3").getBoundingClientRect().top -
+      document.querySelector(".lesson-tabs").getBoundingClientRect().bottom,
+  );
+  assert.ok(anchored >= 0 && anchored < 80, String(anchored));
+  await press("例题推演");
+  await press("知识讲解");
+  assert.ok(p.url().endsWith("#/C03-U13/1/3"));
+  await press("知识讲解");
+  assert.equal(await p.locator(".scroll").evaluate((el) => el.scrollTop), 0);
+  console.log(
+    name,
+    p.viewportSize().width,
+    "断网查公式、章节标色筛选、符号、跳转讲解与重练、目录跟随和笔记保护通过",
+  );
+}
+async function publicFile({ p, open, press, go, name }) {
+  await open("C03-U13/0");
+  assert.equal(await p.locator("meta[name=kstat-public]").count(), 1);
+  assert.equal(await p.locator("#ks-course").count(), 0);
+  await press("原课件");
+  await p.locator(".no-slide").waitFor();
+  await press("下一页");
+  assert.equal(await p.locator("dialog input[type=file], .scan img, .slide img").count(), 0);
+  assert.match(await p.locator(".no-slide").innerText(), /不含课件原图/);
+  await press("关闭");
+  await press("载入株高例题");
+  await go("C02-U04/3/2");
+  await p.locator(".entry input").fill("14/2");
+  await press("提交答案");
+  await p.locator(".feedback.right").waitFor();
+  await p.waitForTimeout(200);
+  await p.reload();
+  await p.locator(".feedback.right").waitFor();
+  await press("搜索课程");
+  await press("公式速查");
+  await p.getByRole("searchbox").fill("式2.1");
+  await p.locator(".lookup .katex").first().waitFor();
+  console.log(name, "公开单文件全程断网，无原图，翻页索引、答题恢复和公式排版通过");
 }

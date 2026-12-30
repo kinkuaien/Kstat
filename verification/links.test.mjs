@@ -32,6 +32,8 @@ test("单元、讲解段、练习、编号题和 R 示例都可由网址还原",
   const examples = new Set(),
     r = new Set();
   assert.equal(model.totalQuestions, 297);
+  roundTrip({ id: "C03-U13", tab: "互动演示", preset: "height" });
+  assert.equal(model.locationFor("#/C03-U06/0/height").preset, undefined);
   for (const unit of model.units) {
     const id = unit.id;
     const lesson = model.lessonFor(id);
@@ -93,4 +95,58 @@ test("从课件页和复习词定位原始章节", () => {
       "例 " + e.number,
     );
   }
+});
+test("公式检索覆盖全部 423 组，按页码精确区分式 2.1 和 2.10，支持希腊字母与重点筛选", () => {
+  const results = model.search("", "公式速查");
+  assert.equal(results.length, 423);
+  assert.equal(
+    results.reduce((n, row) => n + model.lessonFor(row.target.id).blocks[row.target.block].formula.length, 0),
+    1247,
+  );
+  const exact = model.search("式（2.1）", "公式速查");
+  assert.ok(exact.length && exact.every((h) => h.formulas.includes("式2.1")));
+  assert.deepEqual(model.search("2.1", "公式速查"), exact);
+  assert.deepEqual(model.search("公式 2.1", "公式速查"), exact);
+  assert.equal(exact[0].target.id, "C02-U04");
+  let count = 0;
+  for (const c of plan.sources)
+    for (const p of c.pages)
+      for (const label of p.labels.filter((l) => l.startsWith("式"))) {
+        assert.ok(
+          model
+            .search(label, "公式速查", c.id)
+            .some((h) => h.target.id === p.unitId && h.formulas.includes(label)),
+          label,
+        );
+        count++;
+      }
+  assert.equal(count, 220);
+  const marked = readJSON("course/emphasis.json").overview;
+  for (const query of ["σ", "μ", "SD", "σ²", "χ²", "α"]) {
+    const hits = model.search(query, "公式速查");
+    assert.ok(hits.length, query);
+    for (const h of hits) roundTrip(h.target);
+  }
+  const focused = model.search("", "公式速查", "C03", true);
+  assert.ok(focused.length);
+  assert.ok(
+    focused.every((h) => h.target.id.startsWith("C03-") && ["red", "blue"].includes(marked[h.target.id]?.kind)),
+  );
+  assert.equal(model.search("constructor").length, 0);
+  assert.equal(model.search("__proto__").length, 0);
+});
+test("题干检索不会展示答案，每道题可从搜索直达，跨节或无效的例题和 R 地址不写入记录", () => {
+  const all = model.search("", "找练习");
+  assert.equal(all.length, 297);
+  assert.equal(new Set(all.map((h) => model.address(h.target))).size, 297);
+  for (const row of all) {
+    const q = model.lessonFor(row.target.id).questions[row.target.quiz];
+    assert.equal(row.title, q.prompt);
+    roundTrip(row.target);
+    assert.ok(model.search(q.prompt, "找练习").some((r) => r.title === q.prompt));
+    assert.ok(!("answer" in row || "feedback" in row || "text" in row));
+  }
+  assert.deepEqual(model.locationFor("#/C01-U01/2/8.9"), { id: "C01-U01", tab: "例题推演" });
+  assert.deepEqual(model.locationFor("#/C01-U01/4/C02-P026"), { id: "C01-U01", tab: "R 代码" });
+  roundTrip({ id: "C01-U01", tab: "例题推演", example: "local" });
 });

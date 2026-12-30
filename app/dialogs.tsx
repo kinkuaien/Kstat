@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   ArrowRight,
   ChevronLeft,
@@ -11,7 +11,6 @@ import {
   Minus,
   NotebookPen,
   Plus,
-  Search,
   Settings2,
   Trash2,
   X,
@@ -24,7 +23,6 @@ import {
   pages,
   reading,
   release,
-  search,
   targetFor,
   units,
   webAddress,
@@ -33,6 +31,8 @@ import {
   type Unit,
 } from "./course.ts";
 import {
+  describePlace,
+  resume,
   decode,
   exportProgress,
   getImage,
@@ -50,10 +50,12 @@ import { Seg } from "../labs/ui.tsx";
 import type { Offline } from "./offline.ts";
 import { PageMark, Rects, marker } from "./emphasis.tsx";
 
+import { Overview, type PracticeOpen } from "./review.tsx";
+import { defaults, bank, tally, type Selection } from "./practice.ts";
 export type WindowName =
-  "search" | "library" | "source" | "settings" | "notes" | "guide" | "about" | "emphasis";
-export type LibraryTab = "收藏" | "错题" | "笔记" | "例题" | "最近";
-export type Modal = { type: WindowName; page?: string; tab?: LibraryTab };
+  "practice" | "search" | "library" | "source" | "settings" | "notes" | "guide" | "about" | "emphasis";
+export type LibraryTab = "总览" | "收藏" | "错题" | "笔记" | "例题" | "最近";
+export type Modal = { type: WindowName; page?: string; tab?: LibraryTab; selection?: Partial<Selection> };
 type Go = (n: Target) => void;
 export function Dialog({
   children,
@@ -103,99 +105,24 @@ export function Dialog({
   );
 }
 type Props = { close: () => void; go: Go };
-export function Finder({ close, go }: Props) {
-  const [q, set] = useState(""),
-    hits = useMemo(() => search(q), [q]);
-  const [limit, more] = useState(50);
-  const [i, mark] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
-  function move(delta: number) {
-    const idx = Math.max(0, Math.min(Math.min(hits.length, limit) - 1, i + delta));
-    mark(idx);
-    ref.current?.querySelectorAll("button")[idx]?.scrollIntoView({ block: "nearest" });
-  }
-  return (
-    <Dialog title="搜索课程" dismiss={close} style="searcher">
-      <div className="searchbox">
-        <Search size={20} />
-        <input
-          type="search"
-          autoComplete="off"
-          aria-label="搜索课程"
-          data-focus
-          placeholder="输入知识点、公式编号、例题号或原页编号"
-          value={q}
-          onChange={(e) => {
-            set(e.target.value);
-            mark(0);
-            more(50);
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === "Enter" && hits[i]) go(hits[i].target);
-            if (["ArrowUp", "ArrowDown"].includes(e.key)) {
-              e.preventDefault();
-              move(e.key === "ArrowUp" ? -1 : 1);
-            }
-          }}
-        />
-      </div>
-      {q.trim() ? (
-        <>
-          <p className="subtle" role="status">
-            {hits.length
-              ? "找到 " + hits.length + " 条内容"
-              : "没有匹配的内容。试试更短的关键词，或使用 C02-P026 这样的页码。"}
-          </p>
-          <div className="matches" ref={ref}>
-            {hits.slice(0, limit).map((v, j) => (
-              <button
-                className={"list-item" + (j === i ? " highlighted" : "")}
-                key={j}
-                onClick={() => go(v.target)}
-              >
-                <em>{v.type}</em>
-                <span>
-                  <b>{v.title}</b>
-                  <small>{v.desc}</small>
-                </span>
-                <ArrowRight size={16} />
-              </button>
-            ))}
-            {limit < hits.length && (
-              <button className="text" onClick={() => more(limit + 50)}>
-                查看更多
-              </button>
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="subtle">可以从这些内容开始</p>
-          <div className="keywords">
-            {[
-              "中位数",
-              "标准误",
-              "正态分布",
-              "P 值",
-              "置信区间",
-              "方差分析",
-              "例 8.9",
-              "C02-P026",
-              "cor.test",
-            ].map((s) => (
-              <button key={s} className="secondary" onClick={() => set(s)}>
-                {s}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </Dialog>
-  );
-}
-export function MyStudy({ p, go, close, tab = "收藏" }: Props & { p: Progress; tab?: LibraryTab }) {
+export function MyStudy({
+  p,
+  go,
+  close,
+  practice,
+  retry,
+  edit,
+  tab = "总览",
+}: Props & {
+  p: Progress;
+  tab?: LibraryTab;
+  practice: PracticeOpen;
+  retry: (t: Target) => void;
+  edit: (id: string) => void;
+}) {
   const [mode, change] = useState<LibraryTab>(tab);
+  const [wrongFilter, choose] = useState("全部");
+  const counts = tally(bank, p.responses);
   const list: { name: string; desc: string; target: Target }[] = [];
   if (mode === "例题")
     for (const e of examples)
@@ -205,18 +132,23 @@ export function MyStudy({ p, go, close, tab = "收藏" }: Props & { p: Progress;
         target: targetFor(e),
       });
   if (mode === "收藏")
-    for (const id of p.saved) list.push({ name: labelOf(id), desc: lessonFor(id).goal, target: { id } });
+    for (const id of p.saved) list.push({ name: labelOf(id), desc: lessonFor(id).goal, target: resume(p, id) });
   if (mode === "笔记")
     for (const [id, t] of Object.entries(p.notes))
       if (t) list.push({ name: labelOf(id), desc: t.slice(0, 120), target: { id, tab: "知识讲解" } });
   if (mode === "最近")
     for (const id of [...p.visited].sort((a, b) => (p.seen[b] ?? 0) - (p.seen[a] ?? 0)))
-      list.push({ name: labelOf(id), desc: p.done.includes(id) ? "已学完" : "继续学习", target: { id } });
+      list.push({
+        name: labelOf(id),
+        desc: (p.done.includes(id) ? "已学完" : "继续学习") + " · " + describePlace(resume(p, id)),
+        target: resume(p, id),
+      });
   if (mode === "错题")
     for (const [k, a] of Object.entries(p.responses).sort(
       (a, b) => Number(a[1].correct) - Number(b[1].correct) || b[1].when - a[1].when,
     )) {
-      if (!a.wasWrong) continue;
+      if (!a.wasWrong || (wrongFilter === "待订正" && a.correct) || (wrongFilter === "已订正" && !a.correct))
+        continue;
       const [id, s] = k.split("/q"),
         quiz = Number(s);
       list.push({
@@ -226,17 +158,41 @@ export function MyStudy({ p, go, close, tab = "收藏" }: Props & { p: Progress;
       });
     }
   return (
-    <Dialog title="我的学习" dismiss={close}>
+    <Dialog title="我的学习" dismiss={close} style="library">
       <Seg<LibraryTab>
-        values={["收藏", "错题", "笔记", "例题", "最近"]}
+        values={["总览", "收藏", "错题", "笔记", "例题", "最近"]}
         value={mode}
         set={change}
         label="学习记录"
       />
-      {list.length ? (
+      {mode === "错题" && counts.wrong + counts.fixed > 0 && (
+        <div className="mistakes-head">
+          <Seg
+            label="订正情况"
+            values={["全部", "待订正", "已订正"]}
+            names={["全部", "待订正 " + counts.wrong, "已订正 " + counts.fixed]}
+            value={wrongFilter}
+            set={choose}
+          />
+          {counts.wrong > 0 && (
+            <button className="primary" onClick={() => practice({ ...defaults, mode: "待订正" })}>
+              集中订正 <ArrowRight size={16} />
+            </button>
+          )}
+        </div>
+      )}
+      {mode === "总览" ? (
+        <Overview p={p} go={go} practice={practice} />
+      ) : list.length ? (
         <div className="matches">
           {list.map((v, i) => (
-            <button key={i} className="list-item" onClick={() => go(v.target)}>
+            <button
+              key={i}
+              className="list-item"
+              onClick={() =>
+                mode === "错题" ? retry(v.target) : mode === "笔记" ? edit(v.target.id) : go(v.target)
+              }
+            >
               <span>
                 <b>{v.name}</b>
                 <small>{v.desc}</small>
@@ -251,7 +207,9 @@ export function MyStudy({ p, go, close, tab = "收藏" }: Props & { p: Progress;
             ? "点击标题旁的收藏图标，把想复习的单元放在这里。"
             : mode === "笔记"
               ? "点击笔记图标，记录自己的理解。"
-              : "尚无错题。答错后会在这里保留题目和订正状态。"}
+              : wrongFilter !== "全部"
+                ? "没有符合条件的错题。"
+                : "尚无错题。答错后可在这里隐藏答案重练。"}
         </p>
       )}
     </Dialog>
@@ -269,7 +227,12 @@ export function NotePad({
   save: (text: string) => void;
 }) {
   const [text, change] = useState(p.notes[unit.id] ?? "");
-  const [confirm, ask] = useState(false);
+  const [confirm, ask] = useState(false),
+    [discard, warn] = useState(false);
+  function leave() {
+    if (text !== (p.notes[unit.id] ?? "")) warn(true);
+    else close();
+  }
   function finish() {
     const clean = text.trim();
     if (!clean && p.notes[unit.id] && !confirm) {
@@ -280,7 +243,7 @@ export function NotePad({
     close();
   }
   return (
-    <Dialog title="单元笔记" dismiss={close}>
+    <Dialog title="单元笔记" dismiss={leave}>
       <h3>{labelOf(unit.id)}</h3>
       <textarea
         data-focus
@@ -291,6 +254,7 @@ export function NotePad({
         onChange={(e) => {
           change(e.target.value);
           ask(false);
+          warn(false);
         }}
         placeholder="写下你对本节的理解、计算步骤或待核对的问题。"
       />
@@ -299,11 +263,16 @@ export function NotePad({
           <NotebookPen size={16} />
           {confirm ? "确认移除旧笔记" : "保存笔记"}
         </button>
-        <button className="text alt" onClick={close}>
-          取消
+        <button className="text alt" onClick={discard ? close : leave}>
+          {discard ? "放弃更改" : "取消"}
         </button>
         <small>{text.length} / 2000</small>
       </div>
+      {discard && (
+        <p className="subtle" role="alert">
+          笔记有未保存的更改。可继续编辑，或选择「放弃更改」关闭。
+        </p>
+      )}
     </Dialog>
   );
 }
@@ -596,7 +565,7 @@ export function Preferences({
   async function load(f: File) {
     offer(null);
     try {
-      if (f.size > 3_000_000) throw Error();
+      if (f.size > 8_000_000) throw Error();
       const t = decode(await f.text());
       offer(t);
       tell("");
@@ -656,8 +625,9 @@ export function Preferences({
         {pending && (
           <div className="notice">
             <p>
-              文件包含 {pending.done.length} 个已完成单元、{Object.keys(pending.responses).length}{" "}
-              条练习记录。合并时保留两边的笔记和收藏，答题以最近一次为准。
+              文件包含 {pending.done.length} 个已完成单元、{Object.keys(pending.responses).length} 条练习记录、
+              {Object.values(pending.solutions).filter((v) => v.draft).length}{" "}
+              份例题草稿。笔记和收藏会合并，答题和草稿以较新记录为准。两边都有专项练习时保留本机这轮。
             </p>
             <div className="walk-actions">
               <button
@@ -739,6 +709,14 @@ export function Guide({ close, go }: Props) {
       </p>
       <p>
         原课件只列提纲或指定自学的地方，补充解释会明确标记。原页与复算结果不一致的地方，保留两者和所用条件。公开版保留页码索引，不附原始图像。
+      </p>
+      <h3>如何复习</h3>
+      <p>
+        在「搜索课程」切至「公式速查」，可按章节和红蓝重点筛选，或输入编号如「式
+        2.13」。展开公式会显示符号含义。切到「找练习」可以只搜题干。阅读较长的讲解时会记住所在段落，再点一次「知识讲解」可回到开头。
+      </p>
+      <p>
+        「我的学习」按章统计答对、待订正和未作答题数。点一章选择练习范围，或从「重点复习」只练红蓝重点。答题后展开「回看考点」可核对讲解与公式。中途关闭窗口，回到「我的学习」即可继续。
       </p>
       <h3>课程目录中的两项自学内容</h3>
       <p>课程总结第 2 页列出以下两章，现有文件没有独立课件。这里仅给出学习起点，未计入已学章节。</p>

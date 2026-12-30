@@ -1,4 +1,4 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { Activity, Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
   CodeXml,
   Files,
   Library,
+  ListChecks,
   Menu,
   NotebookPen,
   PanelLeft,
@@ -34,6 +35,7 @@ import {
   getUnit,
   home,
   indexOf,
+  keyFor,
   lessonFor,
   lessonTabs,
   locationFor,
@@ -54,15 +56,19 @@ import {
   persist,
   readProgress,
   recentPosition,
-  type Answer,
+  remember,
+  resume,
   type Progress,
 } from "./storage.ts";
 import { connect, type Offline } from "./offline.ts";
 import { Article, Cases, Quiz, RStudy, Recall } from "./learn.tsx";
-import { About, Dialog, Finder, Guide, MyStudy, NotePad, Preferences, Reader, type Modal } from "./dialogs.tsx";
+import { Finder } from "./finder.tsx";
+import { About, Dialog, Guide, MyStudy, NotePad, Preferences, Reader, type Modal } from "./dialogs.tsx";
 import { Dot, Priorities, UnitFlag, important, mainList } from "./emphasis.tsx";
 import { Highlighter } from "lucide-react";
 import { Interactive } from "../labs/index.tsx";
+import { Practice, type PracticeOpen } from "./review.tsx";
+import { finished, currentIndex } from "./practice.ts";
 import icon from "./icon.svg";
 
 const names: Record<Tab, typeof ChartSpline> = {
@@ -81,7 +87,9 @@ function Sidebar({
   cache,
   status,
   onClose,
+  visible,
 }: {
+  visible: boolean;
   go: (t: Target) => void;
   unit: Unit;
   p: Progress;
@@ -95,6 +103,9 @@ function Sidebar({
   const menu = useRef<HTMLElement>(null);
   useEffect(() => {
     set(c.id);
+  }, [unit.id]);
+  useEffect(() => {
+    if (!visible || expanded !== c.id) return;
     const f = requestAnimationFrame(() => {
       const el = menu.current?.querySelector<HTMLElement>('[aria-current="page"]');
       if (el && menu.current) {
@@ -104,7 +115,7 @@ function Sidebar({
       }
     });
     return () => cancelAnimationFrame(f);
-  }, [unit.id]);
+  }, [unit.id, expanded, visible]);
   const percent = Math.round((p.done.length * 100) / units.length);
   return (
     <>
@@ -135,6 +146,16 @@ function Sidebar({
             重点复习
           </button>
         </div>
+        {p.round && (
+          <button className="side-round" onClick={() => open({ type: "practice" })}>
+            <ListChecks size={16} />
+            {finished(p.round) ? "查看本轮结果" : "继续练习"}
+            <span>
+              {finished(p.round) ? p.round.keys.length : currentIndex(p.round) + 1} / {p.round.keys.length}
+            </span>
+            <ChevronRight size={15} />
+          </button>
+        )}
       </div>
       <div className="outline-title">
         <span>课程目录</span>
@@ -171,7 +192,7 @@ function Sidebar({
                     aria-current={unit.id === u.id ? "page" : undefined}
                     onClick={() => {
                       set(a.id);
-                      go({ id: u.id });
+                      go(unit.id === u.id ? { id: u.id } : resume(p, u.id));
                     }}
                   >
                     <span className="ordinal">
@@ -192,7 +213,7 @@ function Sidebar({
         </button>
       </nav>
       <div className="side-end">
-        <button className="progress" onClick={() => open({ type: "library", tab: "最近" })}>
+        <button className="progress" onClick={() => open({ type: "library", tab: "总览" })}>
           <span>
             <b>学习进度</b>
             <small>
@@ -240,6 +261,34 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
     );
   }
 }
+// Keep only the current unit's lab alive. Hidden Activity pauses timers and
+// effects, so a running simulation cannot advance while the learner reads.
+function LabPane({
+  id,
+  active,
+  go,
+  preset,
+}: {
+  id: string;
+  preset?: Target["preset"];
+  active: boolean;
+  go: (t: Target) => void;
+}) {
+  const [visited, show] = useState(active);
+  if (active && !visited) show(true);
+  if (!visited && !active) return null;
+  return (
+    <div className={active ? "learning" : "lab-cache"} hidden={!active}>
+      <Activity mode={active ? "visible" : "hidden"}>
+        <ErrorBoundary>
+          <Interactive preset={preset} id={id} n={indexOf(id)} go={(to) => go({ id: to })} />
+          <Recall unit={getUnit(id)} go={go} />
+        </ErrorBoundary>
+      </Activity>
+    </div>
+  );
+}
+
 function clean(n: Target): Target {
   if (!mapUnit.has(n.id)) return home;
   return { ...n, tab: !n.tab || (n.tab === "R 代码" && !rFor(getUnit(n.id)).length) ? lessonTabs[0] : n.tab };
@@ -262,6 +311,8 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
     a = lessonFor(unit.id);
   const tab = nav.tab ?? lessonTabs[0],
     hasR = rFor(unit).length > 0;
+  const [demoKey, restartDemo] = useState(0);
+  const preset = (tab === "互动演示" ? nav : resume(p, unit.id, "互动演示")).preset;
   const bookmarked = p.saved.includes(unit.id),
     done = p.done.includes(unit.id);
   const prev = units[pos - 1],
@@ -278,7 +329,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
       })
       .catch((e) => report("未能保存。" + (e instanceof Error ? e.message : "请先导出备份。")));
   }
-  function visit(to: Target, skip = false) {
+  function visit(to: Target, skip = false, retry = false) {
     const t = clean(to);
     if (!skip) {
       const h = address(t);
@@ -295,12 +346,24 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
     dialog(t.page ? { type: "source", page: t.page } : null);
     scroll.current?.scrollTo(0, 0);
     const current = ref.current;
-    write({
-      ...current,
-      position: address(t),
-      visited: [t.id, ...current.visited.filter((k) => k !== t.id)],
-      seen: { ...current.seen, [t.id]: Date.now() },
-    });
+    const next = remember(current, t, Math.max(Date.now(), current.updated + 1));
+    if (retry && t.quiz != null) {
+      const k = keyFor(t.id, t.quiz);
+      next.working = { ...next.working, [k]: next.working[k] ?? { input: "", when: Date.now() } };
+    }
+    write(next);
+  }
+  // Replace the current entry when reading. Scroll progress must not add
+  // history entries or remount a derivation that the reader has expanded.
+  function readingAt(block?: number) {
+    const current = ref.current;
+    const t: Target = { id: unit.id, tab: "知识讲解", block };
+    const hash = address(t);
+    if (current.position === hash || !location.hash.startsWith("#/" + unit.id + "/1")) return;
+    try {
+      history.replaceState({}, "", hash);
+    } catch {}
+    write(remember(current, t, Math.max(Date.now(), current.updated + 1)));
   }
   function mark(advance: boolean) {
     const cur = ref.current;
@@ -310,11 +373,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
       else dialog({ type: "library", tab: "最近" });
     }
   }
-  function record(k: string, value: Answer) {
-    const next = { ...p, responses: { ...p.responses, [k]: value } };
-    if (answeredAll(next, unit.id) && !done) next.done = [...p.done, unit.id];
-    write(next);
-  }
+  const practice: PracticeOpen = (selection) => dialog({ type: "practice", selection });
   useEffect(() => {
     const m = matchMedia("(max-width: 959px)");
     const change = () => {
@@ -333,10 +392,10 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
   useEffect(() => {
     const back = () => {
       const t = locationFor(location.hash);
-      if (t && location.hash !== address(nav)) visit(t, true);
+      if (t && location.hash !== ref.current.position) visit(t, true);
     };
     const keys = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+      if (!modal && e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         dialog({ type: "search" });
         return;
@@ -377,6 +436,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
       )}
       <aside className="sidebar" hidden={!sidebar} ref={drawer}>
         <Sidebar
+          visible={sidebar}
           go={visit}
           unit={unit}
           p={p}
@@ -449,7 +509,12 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
             </button>
           </div>
         </header>
-        <div className="scroll" role="main" ref={scroll} tabIndex={-1}>
+        <div
+          className={"scroll" + (tab === "知识讲解" ? " is-reading" : "")}
+          role="main"
+          ref={scroll}
+          tabIndex={-1}
+        >
           <div className="lesson">
             {status.includes("未能") && (
               <button className="save-error" onClick={() => dialog({ type: "settings" })}>
@@ -501,7 +566,9 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
                     <button
                       key={t}
                       aria-current={t === tab ? "page" : undefined}
-                      onClick={() => visit({ id: unit.id, tab: t })}
+                      onClick={() =>
+                        visit(t === tab && t === "知识讲解" ? { id: unit.id, tab: t } : resume(p, unit.id, t))
+                      }
                     >
                       <Icon size={18} />
                       {t}
@@ -516,24 +583,42 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
                 {unit.bookSection}
               </div>
             )}
-            <div className="learning" key={address(nav)}>
-              <ErrorBoundary>
-                {tab === "互动演示" ? (
-                  <>
-                    <Interactive id={unit.id} n={indexOf(unit.id)} go={(id) => visit({ id })} />
-                    <Recall unit={unit} go={visit} />
-                  </>
-                ) : tab === "知识讲解" ? (
-                  <Article {...props} />
-                ) : tab === "例题推演" ? (
-                  <Cases {...props} />
-                ) : tab === "R 代码" ? (
-                  <RStudy {...props} />
-                ) : (
-                  <Quiz {...props} p={p} record={record} next={() => mark(true)} />
-                )}
-              </ErrorBoundary>
-            </div>
+            <LabPane
+              key={unit.id + "/" + (preset ?? "") + "/" + demoKey}
+              id={unit.id}
+              preset={preset}
+              active={tab === "互动演示"}
+              go={visit}
+            />
+            {tab !== "互动演示" && (
+              <div className="learning" key={address(nav)}>
+                <ErrorBoundary>
+                  {tab === "知识讲解" ? (
+                    <Article {...props} readingAt={readingAt} go={(t) => visit(t, false, t.quiz != null)} />
+                  ) : tab === "例题推演" ? (
+                    <Cases
+                      {...props}
+                      p={p}
+                      write={write}
+                      go={(t) => {
+                        if (t.preset) restartDemo((n) => n + 1);
+                        visit(t);
+                      }}
+                    />
+                  ) : tab === "R 代码" ? (
+                    <RStudy {...props} />
+                  ) : (
+                    <Quiz
+                      {...props}
+                      p={p}
+                      write={write}
+                      practice={() => practice({ chapter: ch.id })}
+                      next={() => mark(true)}
+                    />
+                  )}
+                </ErrorBoundary>
+              </div>
+            )}
             {important(unit.id) && (
               <div className="next-priority">
                 <button className="text" onClick={() => dialog({ type: "emphasis" })}>
@@ -578,11 +663,38 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
           </div>
         </div>
       </div>
-      {modal?.type === "search" && <Finder close={close} go={visit} />}
+      {modal?.type === "search" && (
+        <Dialog title="搜索课程" dismiss={close} style="searcher">
+          <Finder go={(t) => visit(t, false, t.quiz != null)} />
+        </Dialog>
+      )}
       {modal?.type === "source" && (
         <Reader start={modal.page ?? pageId(unit.id, unit.start)} close={close} go={visit} />
       )}
-      {modal?.type === "library" && <MyStudy p={p} close={close} go={visit} tab={modal.tab} />}
+      {modal?.type === "practice" && (
+        <Dialog title="专项练习" dismiss={close} style="practice-dialog">
+          {status.includes("未能") && (
+            <p className="save-error" role="alert">
+              {status}
+            </p>
+          )}
+          <Practice p={p} go={visit} write={write} close={close} selection={modal.selection} />
+        </Dialog>
+      )}
+      {modal?.type === "library" && (
+        <MyStudy
+          practice={practice}
+          retry={(t) => visit(t, false, true)}
+          edit={(id) => {
+            visit(resume(p, id));
+            dialog({ type: "notes" });
+          }}
+          p={p}
+          close={close}
+          go={visit}
+          tab={modal.tab}
+        />
+      )}
       {modal?.type === "settings" && (
         <Preferences p={p} write={write} close={close} status={status} cache={cache} open={dialog} />
       )}
@@ -590,7 +702,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
       {modal?.type === "about" && <About close={close} />}
       {modal?.type === "emphasis" && (
         <Dialog title="重点复习" dismiss={close} style="emphasis">
-          <Priorities go={visit} done={p.done} />
+          <Priorities go={visit} done={p.done} practice={practice} />
         </Dialog>
       )}
       {modal?.type === "notes" && (

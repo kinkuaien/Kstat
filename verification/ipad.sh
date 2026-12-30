@@ -35,7 +35,13 @@ else
   sim=$(xcrun simctl create "$v" com.apple.CoreSimulator.SimDeviceType.iPad-A16)
   created=yes
 fi
-unzip -q "$root/outputs/$v/$v.swiftpm.zip" -d "$work"
+out="$root/outputs"
+if [[ "${KSTAT_PUBLIC:-}" == 1 ]]; then out="$out/public"; fi
+unzip -q "$out/$v/$v.swiftpm.zip" -d "$work"
+if [[ "${KSTAT_PUBLIC:-}" == 1 ]]; then
+  test ! -d "$work/$v.swiftpm/Web/pages"
+  grep -q 'name="kstat-public"' "$work/$v.swiftpm/Web/index.html"
+fi
 if [[ -n "${KSTAT_SIM_BUILD:-}" ]];then
   app="$KSTAT_SIM_BUILD/Kstat.app"
   test -d "$app/Web"
@@ -82,19 +88,21 @@ for stage in "${stages[@]+"${stages[@]}"}";do
   if [[ ! -s "$file" ]];then echo "模拟器未返回结果 $stage";exit 1;fi
   head -c 560 "$file";echo
   if grep -q '^FAIL' "$file";then exit 1;fi
-  node - "$file" "$stage" <<'NODE'
+  node - "$file" "$stage" "${KSTAT_PUBLIC:-0}" <<'NODE'
 const fs=require("node:fs"), assert=require("node:assert/strict");
 const data=JSON.parse(fs.readFileSync(process.argv[2]));
 assert.equal(data.stage,process.argv[3]);
 assert.ok(data.width>=600 && data.height>=600);
 assert.match(data.local,/本地课程/);
-if(data.stage==="cycle")assert.equal(data.verified.length,6);
+if(data.stage==="cycle") {
+  assert.deepEqual(data.verified, ["resume","round",process.argv[4]==="1"?"index":"slides","latin","review","regression","quiz","formula"]);
+}
 NODE
 done
 if [[ -n "${XCODEGEN:-}" ]];then
   out="$shots/$(date +%Y%m%d-%H%M%S)"
   echo "开始 iPad 横竖屏与界面点击测试"
-  bounded 420 xcodebuild "${suite[@]}" -resultBundlePath "$out.xcresult" test-without-building
+  bounded 700 xcodebuild "${suite[@]}" -resultBundlePath "$out.xcresult" test-without-building
   xcrun xcresulttool export attachments --path "$out.xcresult" --output-path "$out"
 fi
 echo "$v iPad 模拟器验证完成"

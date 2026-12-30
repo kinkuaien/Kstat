@@ -1,6 +1,6 @@
 {
   "name": "kstat",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "可离线自学的生物统计学互动教材",
@@ -16,7 +16,7 @@
     "build:source": "python3 bin/archive.py",
     "test": "npm run check && node --test verification/*.test.mjs && node verification/reference.mjs",
     "test:r": "node verification/reference.mjs --R",
-    "test:course-r": "node verification/quiz.mjs && node verification/rcards.mjs && node bin/grid.mjs",
+    "test:course-r": "node verification/quiz.mjs && node verification/rcards.mjs && node bin/grid.mjs && node verification/normal.mjs",
     "serve": "node bin/serve.mjs",
     "test:browser": "node verification/browser.mjs",
     "test:controls": "node verification/controls.mjs",

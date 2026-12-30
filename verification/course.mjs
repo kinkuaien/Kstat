@@ -2,6 +2,8 @@ import { getContent, readJSON, plan } from "../bin/content.mjs";
 import assert from "node:assert/strict";
 import katex from "katex";
 const { lessons, r, worked } = getContent();
+const hints = readJSON("course/number-hints.json");
+const mapping = readJSON("course/question-blocks.json");
 const chapters = plan.sources,
   rows = chapters.flatMap((c) => c.pages);
 const check = (a, m) => assert.ok(a, m);
@@ -55,7 +57,9 @@ for (const c of chapters) {
     }
     workedCheck(l.worked, id);
     check(l.questions.length >= 2 && l.questions.some((q) => q.kind === "choice"), id + " 练习不足");
-    for (const q of l.questions) {
+    assert.equal(mapping[id]?.length, l.questions.length, id + " 练习映射数量不符");
+    for (const [i, q] of l.questions.entries()) {
+      check(Number.isInteger(mapping[id][i]) && !!l.blocks[mapping[id][i] - 1], id + " 练习定位有误");
       requireText(q.prompt, id);
       if (q.kind === "choice") {
         choice++;
@@ -68,11 +72,27 @@ for (const c of chapters) {
         assert.equal(q.kind, "number", id);
         check(Number.isFinite(q.answer) && Number.isFinite(q.tolerance) && q.tolerance >= 0, id);
         requireText(q.explanation, id);
+        const key = id + "/" + (i + 1);
+        check(hints[key]?.length, key + " 缺少常见错答反馈");
+        const seen = new Set();
+        for (const [values, t] of hints[key]) {
+          requireText(t, key);
+          check(Array.isArray(values) && values.length > 0, key);
+          for (const x of values) {
+            check(
+              Number.isFinite(x) && !seen.has(x) && Math.abs(x - q.answer) > q.tolerance + 1e-12,
+              key + " 错答范围冲突",
+            );
+            seen.add(x);
+          }
+        }
         check(typeof q.unit === "string", id + " 缺少单位字段");
       }
     }
   }
 }
+assert.equal(Object.keys(hints).length, number);
+assert.equal(Object.keys(mapping).length, Object.keys(lessons).length);
 for (const p of rows) if (!["封面", "目录"].includes(p.role)) check(mapped.has(p.id), p.id + " 缺少出处");
 const markedEquations = rows.filter((p) => p.labels.some((s) => s.startsWith("式")));
 for (const p of markedEquations) {

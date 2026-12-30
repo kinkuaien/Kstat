@@ -34,6 +34,8 @@ inputs.push(
   "planning/examples.json",
   "planning/review.json",
   "course/emphasis.json",
+  "course/question-blocks.json",
+  "course/number-hints.json",
   "course/teaching-grid.json",
   "package-lock.json",
 );

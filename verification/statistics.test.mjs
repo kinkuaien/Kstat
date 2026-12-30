@@ -227,3 +227,24 @@ test("抽样可重现、区间覆盖波动和分组端点", () => {
   );
   assert.ok(coverage > 0.925 && coverage < 0.975, "模拟覆盖 " + coverage);
 });
+
+test("正态曲线、株高与连续性校正：极端右尾仍保留有效数字", () => {
+  const height = s.normalParts(16, 24, 20, 2);
+  close(height.za, -2);
+  close(height.zb, 2);
+  close(height.right, 0.022750131948179212);
+  close(height.left, height.right);
+  close(height.middle, 0.95449973610364158);
+  close(s.normalParts(9, 10).middle, 1.1285122074235991e-19);
+  close(s.normalParts(15, 15).right, 3.6709661993127514e-51);
+  for (const lo of [-10, -5, 0, 1, 2, 4, 9, 11, 14]) {
+    const { left, middle, right } = s.normalParts(lo, lo + 0.5);
+    close(left + middle + right, 1);
+    close(middle, s.normalParts(-lo - 0.5, -lo).middle);
+    assert.ok(middle > 0);
+    close(s.normalParts(lo, lo).middle, 0);
+  }
+  assert.throws(() => s.normalParts(1, 0));
+  assert.throws(() => s.normalParts(1, 2, 0, 0));
+  assert.throws(() => s.normalParts(0, 1, Infinity, 1));
+});

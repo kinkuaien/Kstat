@@ -1,9 +1,11 @@
+import { RelatedQuestions } from "./finder.tsx";
 import { grade, parseNum, validAnswer } from "./grading.ts";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
   Check,
+  ChartSpline,
   ChevronDown,
   CircleAlert,
   CircleCheck,
@@ -27,7 +29,8 @@ import {
   type Target,
   type Example,
 } from "./course.ts";
-import { countCompleted, type Progress, type Answer } from "./storage.ts";
+import { countCompleted, solutionKey, type Progress, type SolutionState } from "./progress.ts";
+import { accept, byKey, numberHint, sectionTarget, type Entry } from "./practice.ts";
 import { MathLine, Insight, Seg } from "../labs/ui.tsx";
 import { MarkedBody, TermRow } from "./emphasis.tsx";
 import { QuestionImage } from "../labs/questions.tsx";
@@ -107,17 +110,52 @@ function Equation({ block: b }: { block: Block }) {
     </>
   );
 }
-export function Article({ unit, nav, openSource, go }: LearnProps) {
+export function Article({
+  unit,
+  nav,
+  openSource,
+  go,
+  readingAt,
+}: LearnProps & { readingAt: (block?: number) => void }) {
   const a = lessonFor(unit.id);
+  const paper = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (nav.block == null) return;
-    const raf = requestAnimationFrame(() =>
-      document.getElementById("section-" + nav.block)?.scrollIntoView({ block: "start" }),
-    );
-    return () => cancelAnimationFrame(raf);
+    const root = paper.current!;
+    const scroll = root.closest<HTMLElement>(".scroll")!;
+    const blocks = [...root.querySelectorAll<HTMLElement>("section[id]")];
+    let timer: number | undefined;
+    let pending = false;
+    function update() {
+      if (!pending || !root.isConnected) return;
+      pending = false;
+      const top = scroll.getBoundingClientRect().top + Math.min(180, scroll.clientHeight * 0.3);
+      let block: number | undefined;
+      if (scroll.scrollTop > 2)
+        blocks.forEach((el, i) => {
+          if (el.getBoundingClientRect().top <= top) block = i;
+        });
+      readingAt(block);
+    }
+    function moved() {
+      pending = true;
+      clearTimeout(timer);
+      timer = window.setTimeout(update, 160);
+    }
+    let raf = requestAnimationFrame(() => {
+      if (nav.block != null) blocks[nav.block]?.scrollIntoView({ block: "start" });
+      // Wait until the initial anchor alignment is finished before listening.
+      raf = requestAnimationFrame(() => scroll.addEventListener("scroll", moved, { passive: true }));
+    });
+    window.addEventListener("pagehide", update);
+    return () => {
+      cancelAnimationFrame(raf);
+      scroll.removeEventListener("scroll", moved);
+      window.removeEventListener("pagehide", update);
+      clearTimeout(timer);
+    };
   }, [nav]);
   return (
-    <div className="paper">
+    <div className="paper" ref={paper}>
       <p className="lead">{a.intro}</p>
       {a.blocks.map((b, i) => (
         <section className="section" key={i} id={"section-" + i}>
@@ -128,6 +166,9 @@ export function Article({ unit, nav, openSource, go }: LearnProps) {
           <TermRow ids={b.pages.map((n) => pageId(unit.id, n))} open={openSource} />
           <MarkedBody text={b.body} ids={b.pages.map((n) => pageId(unit.id, n))} />
           <Equation block={b} />
+          <div className="review-links">
+            <RelatedQuestions id={unit.id} block={i} go={go} />
+          </div>
         </section>
       ))}
       <Insight>
@@ -170,16 +211,23 @@ export function Recall({ unit, go }: Pick<LearnProps, "unit" | "go">) {
 function Solution({
   detail: d,
   example: e,
+  state,
+  save,
   unit,
   openSource,
 }: {
   detail: Worked;
+  state?: SolutionState;
+  save: (value: SolutionState) => void;
   example?: Example;
   unit: Unit;
   openSource: (id: string) => void;
 }) {
-  const [level, advance] = useState(0);
-  const [draft, write] = useState("");
+  const level = state?.level ?? 0,
+    draft = state?.draft ?? "";
+  const advance = (n: number) => save({ level: n, draft, when: Date.now() });
+  const write = (v: string) => save({ level, draft: v, when: Date.now() });
+  const [clearing, ask] = useState(false);
   const done = level > d.steps.length;
   return (
     <section className="case">
@@ -200,10 +248,36 @@ function Solution({
           rows={2}
           maxLength={1600}
           value={draft}
-          onChange={(ev) => write(ev.target.value)}
-          placeholder="可选，草稿仅保留在当前例题中"
+          onChange={(ev) => {
+            ask(false);
+            write(ev.target.value);
+          }}
+          placeholder="可选，切换例题后仍会保留"
         />
       </label>
+      {(level > 0 || draft) && (
+        <div className="draft-meta">
+          <small>草稿与步骤随学习记录保存</small>
+          {draft && (
+            <button
+              className="text alt"
+              onClick={() => {
+                if (clearing) {
+                  write("");
+                  ask(false);
+                } else ask(true);
+              }}
+            >
+              {clearing ? "确认清空草稿" : "清空草稿"}
+            </button>
+          )}
+          {clearing && (
+            <button className="text" onClick={() => ask(false)}>
+              取消
+            </button>
+          )}
+        </div>
+      )}
       <div className="walk">
         {d.steps.slice(0, level).map((v, i) => (
           <div key={i} className="walk-row">
@@ -231,7 +305,7 @@ function Solution({
         )}
         <div className="walk-actions">
           {!done && (
-            <button className="primary" onClick={() => advance((n) => n + 1)}>
+            <button className="primary" onClick={() => advance(level + 1)}>
               {level === 0 ? "查看第一步" : level === d.steps.length ? "揭晓答案" : "下一步"}
               <ArrowRight size={17} />
             </button>
@@ -241,11 +315,10 @@ function Solution({
               className="secondary"
               onClick={() => {
                 advance(0);
-                write("");
               }}
             >
               <RotateCcw size={16} />
-              重新作答
+              收起解答
             </button>
           ) : (
             <button className="text" onClick={() => advance(d.steps.length + 1)}>
@@ -261,11 +334,23 @@ function Solution({
     </section>
   );
 }
-export function Cases({ unit, nav, go, openSource }: LearnProps) {
+export function Cases({
+  unit,
+  nav,
+  go,
+  openSource,
+  p,
+  write,
+}: LearnProps & { p: Progress; write: (p: Progress) => void }) {
   const a = lessonFor(unit.id),
     options = examplesFor(unit);
   const selected =
     options.find((e) => e.number === nav.example) ?? (nav.example === "local" ? undefined : options[0]);
+  const key = solutionKey(unit.id, selected?.number);
+  const start = Math.max(
+    0,
+    a.questions.findIndex((_, i) => !p.responses[keyFor(unit.id, i)]?.correct),
+  );
   return (
     <div className="paper">
       {options.length > 0 && (
@@ -282,15 +367,25 @@ export function Cases({ unit, nav, go, openSource }: LearnProps) {
       <Solution
         key={selected?.number ?? "local"}
         detail={selected ?? a.worked}
+        state={p.solutions[key]}
+        save={(v) => write({ ...p, solutions: { ...p.solutions, [key]: v } })}
         example={selected}
         unit={unit}
         openSource={openSource}
       />
-      <button className="text" onClick={() => go({ id: unit.id, tab: "随堂练习" })}>
-        <ListOrdered size={18} />
-        独立做一题
-        <ArrowRight size={17} />
-      </button>
+      <div className="walk-actions">
+        {unit.id === "C03-U13" && !selected && (
+          <button className="secondary" onClick={() => go({ id: unit.id, tab: "互动演示", preset: "height" })}>
+            <ChartSpline size={17} />
+            用曲线验证株高例题
+          </button>
+        )}
+        <button className="text" onClick={() => go({ id: unit.id, tab: "随堂练习", quiz: start })}>
+          <ListOrdered size={18} />
+          独立做一题
+          <ArrowRight size={17} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -357,60 +452,204 @@ export function RStudy({ unit, nav, go, openSource }: LearnProps) {
     </div>
   );
 }
-export function Quiz({
-  unit,
-  nav,
-  p,
-  record,
-  next,
-  go,
+export function QuestionForm({
+  item,
+  current,
+  select,
+  submit: send,
+  checked,
 }: {
-  unit: Unit;
-  nav: Target;
-  p: Progress;
-  record: (key: string, ans: Answer) => void;
-  next: () => void;
-  go: (x: Target) => void;
+  item: Entry;
+  current: string;
+  select: (v: string) => void;
+  submit: () => void;
+  checked: boolean;
 }) {
-  const qs = lessonFor(unit.id).questions;
-  const i = nav.quiz != null && qs[nav.quiz] ? nav.quiz : 0;
-  const k = keyFor(unit.id, i),
-    a = p.responses[k],
-    q = qs[i];
-  const [value, select] = useState<string | null>(null);
+  const { q } = item,
+    block = lessonFor(item.id).blocks[item.section];
   const [invalid, mark] = useState(false);
-  if (!q) return null;
-  const result = value === null ? a : undefined;
-  const current = value ?? a?.last ?? "";
-  function swap(index: number) {
-    if (i !== index) go({ id: unit.id, tab: "随堂练习", quiz: index });
-  }
+  const result = checked ? { correct: grade(q, current) } : undefined;
+  const feedback = useRef<HTMLDivElement>(null);
+  const submitted = useRef(false);
+  useEffect(() => {
+    if (!checked || !submitted.current) return;
+    submitted.current = false;
+    feedback.current?.scrollIntoView({ block: "nearest" });
+  }, [checked]);
   function submit() {
     if (!validAnswer(q, current)) {
       mark(true);
       return;
     }
-    const correct = grade(q, current);
-    record(k, {
-      correct,
-      tries: (a?.tries ?? 0) + 1,
-      wasWrong: !correct || !!a?.wasWrong,
-      when: Date.now(),
-      last: current,
-    });
-    select(null);
     mark(false);
+    submitted.current = true;
+    send();
   }
+  const hint = checked ? numberHint(item, current) : undefined;
   const explanation = q.kind === "choice" ? q.feedback[Number(current)] : q.explanation;
   const right =
     q.kind === "choice"
       ? String.fromCharCode(65 + q.correct) + " · " + q.options[q.correct]
       : String(q.answer) + " " + q.unit;
   return (
+    <form
+      className="quiz"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!result) submit();
+      }}
+    >
+      <h2>{q.prompt}</h2>
+      {q.figure && (
+        <div className="question-plot">
+          <QuestionImage
+            g={q.figure}
+            locked={!!result}
+            value={current !== "" && Number.isFinite(parseNum(current)) ? parseNum(current) : null}
+            set={(v) => {
+              select(String(v));
+              mark(false);
+            }}
+          />
+        </div>
+      )}
+      {q.kind === "choice" ? (
+        <div className="choices" role="group" aria-label="答案选项">
+          {q.options.map((s, j) => {
+            const picked = String(j) === current;
+            return (
+              <button
+                type="button"
+                disabled={!!result}
+                aria-pressed={picked}
+                key={j}
+                onClick={() => {
+                  select(String(j));
+                  mark(false);
+                }}
+                className={
+                  result ? (j === q.correct ? "right" : picked ? "wrong" : "") : picked ? "picked" : ""
+                }
+              >
+                <i>{String.fromCharCode(65 + j)}</i>
+                <span>{s}</span>
+                {result && (j === q.correct ? <Check size={19} /> : picked ? <X size={19} /> : null)}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <label className="entry">
+          <input
+            value={current}
+            maxLength={120}
+            readOnly={!!result}
+            type="text"
+            autoComplete="off"
+            aria-label="数值答案"
+            placeholder="输入数值或分数"
+            onChange={(e) => {
+              select(e.target.value);
+              mark(false);
+            }}
+          />
+          <span>{q.unit}</span>
+          {q.tolerance > 0 && <small>允许误差 ±{q.tolerance}</small>}
+        </label>
+      )}
+      {invalid && (
+        <p role="alert">
+          {q.kind === "choice" ? "请先选择一个答案。" : "请填写有限的数字，单位不用输入。可以用分数，如 1/2。"}
+        </p>
+      )}
+      {result ? (
+        <div ref={feedback} className={"feedback " + (result.correct ? "right" : "wrong")} role="status">
+          <h3>
+            {result.correct ? (
+              <>
+                <CircleCheck size={18} />
+                答对了
+              </>
+            ) : (
+              <>
+                <CircleAlert size={18} />
+                {hint ? "检查你的计算" : "再看一下这一步"}
+              </>
+            )}
+          </h3>
+          {hint && (
+            <p className="numeric-hint">
+              <strong>核对这一步</strong>
+              {hint}
+            </p>
+          )}
+          <p>{explanation}</p>
+          {!result.correct && (
+            <p>
+              参考答案为 <b>{right}</b>
+              {q.kind === "choice" && "。" + q.feedback[q.correct]}
+            </p>
+          )}
+          <details className="check-concept">
+            <summary>
+              回看考点 · {block.title}
+              <ChevronDown size={17} />
+            </summary>
+            <p>{block.body}</p>
+            <Equation block={block} />
+            <small>课件第 {pageRange(block.pages)} 页</small>
+          </details>
+        </div>
+      ) : (
+        <button className="primary" type="submit">
+          提交答案 <ArrowRight size={17} />
+        </button>
+      )}
+    </form>
+  );
+}
+export function Quiz({
+  unit,
+  nav,
+  p,
+  write,
+  next,
+  go,
+  practice,
+}: {
+  unit: Unit;
+  nav: Target;
+  p: Progress;
+  write: (p: Progress) => void;
+  next: () => void;
+  go: (t: Target) => void;
+  practice: () => void;
+}) {
+  const qs = lessonFor(unit.id).questions;
+  const i = nav.quiz ?? 0,
+    k = keyFor(unit.id, i);
+  const item = byKey.get(k)!;
+  const result = p.working[k] ? undefined : p.responses[k];
+  const current = p.working[k]?.input ?? result?.last ?? "";
+  function select(input: string) {
+    write({ ...p, working: { ...p.working, [k]: { input, when: Date.now() } } });
+  }
+  function swap(index: number) {
+    if (i !== index) go({ id: unit.id, tab: "随堂练习", quiz: index });
+  }
+  return (
     <div className="paper">
       <div className="q-nav">
         {qs.map((_, j) => (
-          <button key={j} className={j === i ? "current" : ""} aria-current={i === j} onClick={() => swap(j)}>
+          <button
+            key={j}
+            className={
+              (j === i ? "current" : "") +
+              (p.responses[keyFor(unit.id, j)]?.correct === false ? " pending-question" : "")
+            }
+            aria-current={i === j}
+            onClick={() => swap(j)}
+          >
             {p.responses[keyFor(unit.id, j)]?.correct && <Check size={15} />}第 {j + 1} 题
           </button>
         ))}
@@ -418,108 +657,14 @@ export function Quiz({
           已答对 {countCompleted(p, unit.id)} / {qs.length}
         </small>
       </div>
-      <form
+      <QuestionForm
         key={k}
-        className="quiz"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!result) submit();
-        }}
-      >
-        <h2>{q.prompt}</h2>
-        {q.figure && (
-          <div className="question-plot">
-            <QuestionImage
-              g={q.figure}
-              locked={!!result}
-              value={current !== "" && Number.isFinite(parseNum(current)) ? parseNum(current) : null}
-              set={(v) => {
-                select(String(v));
-                mark(false);
-              }}
-            />
-          </div>
-        )}
-        {q.kind === "choice" ? (
-          <div className="choices" role="group" aria-label="答案选项">
-            {q.options.map((s, j) => {
-              const picked = String(j) === current;
-              return (
-                <button
-                  type="button"
-                  disabled={!!result}
-                  aria-pressed={picked}
-                  key={j}
-                  onClick={() => {
-                    select(String(j));
-                    mark(false);
-                  }}
-                  className={
-                    result ? (j === q.correct ? "right" : picked ? "wrong" : "") : picked ? "picked" : ""
-                  }
-                >
-                  <i>{String.fromCharCode(65 + j)}</i>
-                  <span>{s}</span>
-                  {result && (j === q.correct ? <Check size={19} /> : picked ? <X size={19} /> : null)}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <label className="entry">
-            <input
-              value={current}
-              maxLength={120}
-              readOnly={!!result}
-              type="text"
-              autoComplete="off"
-              aria-label="数值答案"
-              placeholder="输入数值或分数"
-              onChange={(e) => {
-                select(e.target.value);
-                mark(false);
-              }}
-            />
-            <span>{q.unit}</span>
-            {q.tolerance > 0 && <small>允许误差 ±{q.tolerance}</small>}
-          </label>
-        )}
-        {invalid && (
-          <p role="alert">
-            {q.kind === "choice"
-              ? "请先选择一个答案。"
-              : "请填写有限的数字，单位不用输入。可以用分数，如 1/2。"}
-          </p>
-        )}
-        {result ? (
-          <div className={"feedback " + (result.correct ? "right" : "wrong")} role="status">
-            <h3>
-              {result.correct ? (
-                <>
-                  <CircleCheck size={18} />
-                  答对了
-                </>
-              ) : (
-                <>
-                  <CircleAlert size={18} />
-                  再看一下这一步
-                </>
-              )}
-            </h3>
-            <p>{explanation}</p>
-            {!result.correct && (
-              <p>
-                参考答案为 <b>{right}</b>
-                {q.kind === "choice" && "。" + q.feedback[q.correct]}
-              </p>
-            )}
-          </div>
-        ) : (
-          <button className="primary" type="submit">
-            提交答案 <ArrowRight size={17} />
-          </button>
-        )}
-      </form>
+        item={item}
+        checked={!!result}
+        current={current}
+        select={select}
+        submit={() => write(accept(p, k, current))}
+      />
       {result && (
         <div className="walk-actions">
           {!result.correct && (
@@ -537,11 +682,20 @@ export function Quiz({
               完成本节 <ArrowRight size={16} />
             </button>
           ) : (
-            <button
-              className="secondary"
-              onClick={() => swap(qs.findIndex((_, j) => !p.responses[keyFor(unit.id, j)]?.correct))}
-            >
-              回看未通过题目
+            qs.some((_, j) => i !== j && !p.responses[keyFor(unit.id, j)]?.correct) && (
+              <button
+                className="secondary"
+                onClick={() =>
+                  swap(qs.findIndex((_, j) => i !== j && !p.responses[keyFor(unit.id, j)]?.correct))
+                }
+              >
+                回看未通过题目
+              </button>
+            )
+          )}
+          {result.correct && countCompleted(p, unit.id) === qs.length && (
+            <button className="secondary" onClick={practice}>
+              练习本章
             </button>
           )}
           {result.correct && (
@@ -549,7 +703,7 @@ export function Quiz({
               重新作答
             </button>
           )}
-          <button className="text" onClick={() => go({ id: unit.id, tab: "知识讲解" })}>
+          <button className="text" onClick={() => go(sectionTarget(item))}>
             复习讲解
           </button>
         </div>

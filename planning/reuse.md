@@ -58,3 +58,12 @@
 | 质量验证 | [Playwright](https://github.com/microsoft/playwright) 1.66.1、[axe-core](https://github.com/dequelabs/axe-core) 4.14.1、[XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.49.1 | 浏览器检查覆盖全课页面、触控、判题、离线和备份。模拟器界面测试工程按需临时生成，探针只进入模拟器调试版。 |
 
 运行依赖采用锁文件固定版本，许可证及上游署名在构建时汇总到 [网页许可清单](https://kstat-4q2.pages.dev/licenses.txt)，离线 HTML 和应用内也可从「学习设置」进入「来源与许可」。第三方项目和老师提供的材料各自保留原有使用范围。
+
+## Kstat v0.3.0 的复习功能
+
+2026 年 12 月 30 日在 GitHub 和公开网页以中英文检索错题重做、离线练习、题目状态恢复和公式检索，重点核对了两种方案。
+
+- [H5P Question Set](https://github.com/h5p/h5p-question-set) 的 1.21.14 版元数据列出 MIT 许可。阅读了题组重试和状态恢复逻辑，并查看相关问题。它的题组容器依赖 H5P 宿主。Kstat 直接沿用原有 React 题目、读图操作和离线保存机制，借鉴了分开记录本轮状态与长期成绩的设计。
+- [错题本](https://github.com/Antlovecat/ant-cuotiben) 的 v4.4.0 侧重 Windows 桌面题目整理。现有教材的练习已有固定标识、判分规则和章节顺序，可以直接关联讲解，不需要引入独立题库和桌面运行时。
+
+以上两项仅作选型参考，未运行它们的应用，也未复制代码或素材。新增功能复用项目锁定的 React、KaTeX、IndexedDB、SVG 和统计计算模块，未新增运行依赖。使用同一套数据测试网页版、单文件与 iPad 包内网页，学习记录仍在设备上处理。

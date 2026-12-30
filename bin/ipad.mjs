@@ -36,7 +36,7 @@ try {
       .replace("__VERSION__", version),
   );
   const pages = dir + "/Web/pages/";
-  fs.mkdirSync(pages, { recursive: true });
+  fs.mkdirSync(standalone ? dir + "/Web" : pages, { recursive: true });
   fs.copyFileSync(".local/native-index.html", dir + "/Web/index.html");
   for (const [name, digest] of Object.entries(packed.assets)) {
     if (name === "index.html") continue;

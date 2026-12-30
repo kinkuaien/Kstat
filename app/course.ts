@@ -93,6 +93,7 @@ export type Target = {
   id: string;
   tab?: Tab;
   page?: string;
+  preset?: "height";
   example?: string;
   quiz?: number;
   block?: number;
@@ -109,8 +110,10 @@ export function locationFor(h: string): Target | null {
   if (!mapUnit.has(id)) return null;
   const tab = lessonTabs[Number(mode)] ?? lessonTabs[0];
   const target: Target = { id, tab };
-  if (tab === "例题推演" && key) target.example = key;
-  if (tab === "R 代码" && key) target.r = key;
+  if (tab === "互动演示" && id === "C03-U13" && key === "height") target.preset = key;
+  if (tab === "例题推演" && key && (key === "local" || examplesFor(getUnit(id)).some((e) => e.number === key)))
+    target.example = key;
+  if (tab === "R 代码" && key && rFor(getUnit(id)).some((r) => r.page.id === key)) target.r = key;
   if (tab === "随堂练习" && key && lessonFor(id).questions[Number(key)]) target.quiz = Number(key);
   if (tab === "知识讲解" && key && lessonFor(id).blocks[Number(key)]) target.block = Number(key);
   return target;
@@ -121,19 +124,31 @@ export function address(t: Target) {
     t.id +
     "/" +
     lessonTabs.indexOf(t.tab ?? lessonTabs[0]) +
-    (t.example
-      ? "/" + t.example
-      : t.r
-        ? "/" + t.r
-        : t.quiz != null
-          ? "/" + t.quiz
-          : t.block != null
-            ? "/" + t.block
-            : "")
+    (t.preset
+      ? "/" + t.preset
+      : t.example
+        ? "/" + t.example
+        : t.r
+          ? "/" + t.r
+          : t.quiz != null
+            ? "/" + t.quiz
+            : t.block != null
+              ? "/" + t.block
+              : "")
   );
 }
 
-export type Hit = { title: string; desc: string; target: Target; type: string; score: number };
+export const searchModes = ["全部", "公式速查", "找练习"] as const;
+export type SearchMode = (typeof searchModes)[number];
+export type Hit = {
+  title: string;
+  desc: string;
+  target: Target;
+  type: string;
+  score: number;
+  formulas?: string[];
+};
+type Indexed = Hit & { heading: string; text: string; priority: boolean };
 const norm = (s: string) =>
   s
     .normalize("NFKC")
@@ -141,6 +156,14 @@ const norm = (s: string) =>
     .replace(/[“”「」\s·、。()]/g, "");
 const related: Record<string, string> = {
   se: "标准误",
+  μ: "\\mu",
+  σ: "\\sigma",
+  α: "\\alpha",
+  β: "\\beta",
+  ρ: "\\rho",
+  λ: "\\lambda",
+  σ2: "\\sigma^2",
+  "p-value": "p值",
   sd: "标准差",
   anova: "方差分析",
   ci: "置信区间",
@@ -157,22 +180,32 @@ const related: Record<string, string> = {
   最小二乘法: "最小二乘",
   f检验: "f检验",
 };
-export function search(q: string): Hit[] {
-  const term = norm(q);
-  if (!term) return [];
-  const queries = [...new Set([term, related[term]].filter(Boolean))];
-  const results: Hit[] = [];
-  function put(title: string, desc: string, target: Target, type: string, value: string, base: number) {
-    const t = norm(title),
-      v = norm(value);
-    let score = 0;
-    for (const query of queries) {
-      score = Math.max(
-        score,
-        t === query ? 120 : t.startsWith(query) ? 90 : t.includes(query) ? 70 : v.includes(query) ? 35 : 0,
-      );
-    }
-    if (score) results.push({ title, desc, target, type, score: score + base });
+// Construct the local index on the first search, not on every keystroke.
+// Index only the prompt of a quiz. Neither answers nor feedback are returned.
+let index: Indexed[] | undefined;
+function buildIndex() {
+  const rows: Indexed[] = [];
+  function put(
+    title: string,
+    desc: string,
+    target: Target,
+    type: string,
+    value: string,
+    score: number,
+    formulas?: string[],
+  ) {
+    const hue = (marks.overview as Record<string, { kind: string }>)[target.id]?.kind;
+    rows.push({
+      title,
+      desc,
+      target,
+      type,
+      score,
+      formulas,
+      priority: hue === "red" || hue === "blue",
+      heading: norm(title),
+      text: norm(value),
+    });
   }
   for (const u of units) {
     const c = chapterOf(u.id),
@@ -186,14 +219,37 @@ export function search(q: string): Hit[] {
       name + " " + u.id + " 第" + c.chapter + "章" + c.title,
       25,
     );
-    a.blocks.forEach((b, i) =>
+    a.blocks.forEach((b, i) => {
+      // Labels belong to a source page. Several derivations can share that page.
+      const formulas = b.formula?.length
+        ? [
+            ...new Set(
+              b.pages.flatMap((n) => pages.get(pageId(u.id, n))!.labels.filter((s) => s.startsWith("式"))),
+            ),
+          ]
+        : undefined;
       put(
         b.title,
         name,
         { id: u.id, tab: "知识讲解", block: i },
         "讲解",
-        b.body + (b.symbols ?? "") + (b.formula ?? []).join(" "),
+        [b.body, b.symbols, ...(b.formula ?? []), ...(formulas ?? []), name].join(" "),
         4,
+        formulas,
+      );
+    });
+    a.questions.forEach((item, quiz) =>
+      put(
+        item.prompt,
+        name +
+          " · 第 " +
+          (quiz + 1) +
+          " 题 · " +
+          (item.figure ? "读图题" : item.kind === "number" ? "计算题" : "选择题"),
+        { id: u.id, tab: "随堂练习", quiz },
+        "练习",
+        name,
+        0,
       ),
     );
     for (const e of examplesFor(u))
@@ -228,6 +284,41 @@ export function search(q: string): Hit[] {
         0,
       );
     }
+  }
+  return rows;
+}
+export function search(q: string, mode: SearchMode = "全部", chapter = "", priority = false): Hit[] {
+  const term = norm(q);
+  if (!term && mode === "全部") return [];
+  const queries = Object.hasOwn(related, term) ? [term, related[term]] : [term];
+  const exactFormula = /^(?:公式|式)?(\d+\.\d+)$/.exec(term)?.[1];
+  const results: Hit[] = [];
+  for (const row of (index ??= buildIndex())) {
+    if ((chapter && !row.target.id.startsWith(chapter + "-")) || (priority && !row.priority)) continue;
+    if ((mode === "公式速查" && !row.formulas) || (mode === "找练习" && row.type !== "练习")) continue;
+    let match = 0;
+    if (mode === "公式速查" && exactFormula) {
+      if (!row.formulas?.includes("式" + exactFormula)) continue;
+      match = row.heading.includes("式" + exactFormula) ? 120 : 60;
+    } else if (term) {
+      for (const word of queries) {
+        match = Math.max(
+          match,
+          row.heading === word
+            ? 120
+            : row.heading.startsWith(word)
+              ? 90
+              : row.heading.includes(word)
+                ? 70
+                : row.text.includes(word)
+                  ? 35
+                  : 0,
+        );
+      }
+      if (!match) continue;
+    }
+    const { title, desc, target, type, score, formulas } = row;
+    results.push({ title, desc, target, type, score: score + match, formulas });
   }
   return results.sort((a, b) => b.score - a.score);
 }

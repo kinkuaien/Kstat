@@ -32,6 +32,8 @@ import {
   clamp,
   normalPDF,
   normalCDF,
+  normalParts,
+  invZ,
   binomialPMF,
   poissonPMF,
   exactBinomial,
@@ -418,39 +420,70 @@ export function Affine() {
   );
 }
 
-export function Normal({ mode = 13 }: { mode?: number }) {
+export function Normal({ mode = 13, initialHeight = false }: { mode?: number; initialHeight?: boolean }) {
   const simple = mode === 6;
-  const [mu, M] = useState(0),
-    [sd, S] = useState(1),
-    [low, L] = useState(simple ? 0.1 : -1),
-    [high, H] = useState(simple ? 0.3 : 1);
-  const [cdf, C] = useState(false);
+  const [mu, M] = useState(initialHeight ? 20 : 0),
+    [sd, S] = useState(initialHeight ? 2 : 1),
+    [low, L] = useState(initialHeight ? 16 : simple ? 0.1 : -1),
+    [high, H] = useState(initialHeight ? 24 : simple ? 0.3 : 1);
+  const [view, V] = useState(0),
+    [region, R] = useState(initialHeight ? 2 : 1),
+    [height, example] = useState(initialHeight);
+  function quantiles(tail: boolean) {
+    const d = sd * invZ(tail ? 0.95 : 0.975);
+    L(mu - d);
+    H(mu + d);
+    R(tail ? 2 : 1);
+  }
+  const cdf = view === 1,
+    z = view === 2;
+  const left = simple ? -0.1 : Math.min(height ? 10 : -6, Math.floor(mu - 3.5 * sd), Math.floor(low));
+  const right = simple ? 0.6 : Math.max(height ? 30 : 6, Math.ceil(mu + 3.5 * sd), Math.ceil(high));
+  const parts = normalParts(low, high, mu, sd);
+  const x = (v: number) => (z ? (v - mu) / sd : v);
+  const from = x(low),
+    to = x(high);
   const b = axes(
-    simple ? -0.1 : Math.min(-6, Math.floor(mu - 3 * sd), Math.floor(low)),
-    simple ? 0.6 : Math.max(6, Math.ceil(mu + 3 * sd), Math.ceil(high)),
+    x(left),
+    x(right),
     0,
-    cdf ? 1.06 : simple ? 2.45 : Math.max(0.5, 0.45 / sd),
+    cdf ? 1.06 : simple ? 2.45 : Math.max(height ? 0.27 : 0.5, 0.45 / (z ? 1 : sd)),
     298,
     555,
     55,
     32,
   );
-  const F = (x: number) => (simple ? clamp(x * 2, 0, 1) : normalCDF(x, mu, sd));
-  const f = (x: number) => (simple ? (x >= 0 && x <= 0.5 ? 2 : 0) : normalPDF(x, mu, sd));
-  const p = F(high) - F(low);
-  const drag = useDrag((i, x) => {
-    const v = Number(b.x(x).toFixed(simple ? 2 : 1));
+  const F = (v: number) => (simple ? clamp(v * 2, 0, 1) : normalCDF(v, z ? 0 : mu, z ? 1 : sd));
+  const f = (v: number) => (simple ? (v >= 0 && v <= 0.5 ? 2 : 0) : normalPDF(v, z ? 0 : mu, z ? 1 : sd));
+  const p = simple ? F(high) - F(low) : parts.middle;
+  const areas = [parts.left, p, parts.right];
+  const names = ["左尾", "区间", "右尾"];
+  const fill = region === 2 ? plum : teal;
+  const drag = useDrag((i, u) => {
+    const raw = z ? b.x(u) * sd + mu : b.x(u);
+    const v = +raw.toFixed(2);
     if (i === 0) L(Math.min(v, high));
     else H(Math.max(v, low));
   });
+  const loadHeight = () => {
+    example(true);
+    M(20);
+    S(2);
+    L(16);
+    H(24);
+    R(2);
+    V(0);
+  };
   const reset = () => {
     M(0);
     S(1);
     L(simple ? 0.1 : -1);
     H(simple ? 0.3 : 1);
-    C(false);
+    V(0);
+    R(1);
+    example(false);
   };
-  const overlay = [low, high].map((x, i) => (
+  const overlay = [from, to].map((x, i) => (
     <g key={i} {...drag.bind(i)}>
       <rect x={b.X(x) - 13} y={b.top} width={26} height={b.h} fill="transparent" />
       <circle cx={b.X(x)} cy={b.base} r="8" fill={i ? plum : teal} strokeWidth="2" stroke="white" />
@@ -458,34 +491,67 @@ export function Normal({ mode = 13 }: { mode?: number }) {
   ));
   return (
     <Panel
-      title={simple ? "密度的高度和面积" : "正态曲线下的区间概率"}
-      caption="拖动两条竖线改变区间。切换到累积分布，用两个端点的纵坐标相减。"
+      title={simple ? "密度的高度和面积" : height ? "株高例题 · 从厘米换算到标准差" : "正态曲线下的区间概率"}
+      caption={
+        simple
+          ? "拖动两条竖线改变区间。切换到累积分布，用两个端点的纵坐标相减。"
+          : height
+            ? "拖动紫线改变株高门槛。切换到标准化视图，观察超过这一高度的比例。"
+            : "拖动两条竖线改变区间，点选图下的左尾、区间或右尾，比较对应的概率。"
+      }
       reset={reset}
       chart={
         <>
           <Seg
-            values={[0, 1]}
-            value={Number(cdf)}
-            set={(v) => C(!!v)}
+            values={simple ? [0, 1] : [0, 1, 2]}
+            value={view}
+            set={V}
             label="曲线"
-            names={["概率密度 f(x)", "累积分布 F(x)"]}
+            names={["概率密度 f(x)", "累积分布 F(x)", "标准化 z"]}
           />
           <Plot
             axis={b}
-            title={cdf ? "累积概率" : "密度与面积"}
+            title={
+              simple
+                ? "均匀分布"
+                : (cdf ? "累计概率" : z ? "标准正态密度" : "正态密度") +
+                  "，" +
+                  names[region] +
+                  "概率 " +
+                  pct(areas[region], 3)
+            }
             overlay={overlay}
-            yLabel={cdf ? "F(x)" : "f(x)"}
-            xLabel={simple ? "长度（cm）" : "x"}
+            yLabel={cdf ? "F(x)" : z ? "φ(z)" : "f(x)"}
+            xLabel={simple ? "长度（cm）" : z ? "z = (x − μ) / σ" : height ? "株高 x（cm）" : "x"}
           >
-            {!cdf && <Area a={b} fn={f} from={low} to={high} color={teal} opacity={0.23} />}
-            {!simple && <Line a={b} x={mu} color={gray} dash width={1.4} />}
+            {!cdf && (
+              <Area
+                a={b}
+                fn={f}
+                from={[b.x1, from, to][region]}
+                to={[from, to, b.x2][region]}
+                color={fill}
+                opacity={0.32}
+              />
+            )}
+            {!simple && <Line a={b} x={x(mu)} color={gray} dash width={1.4} />}
             <path
               d={curve(b, cdf ? F : f, b.x1, b.x2, simple ? 700 : 210)}
               stroke={teal}
               strokeWidth="3"
               fill="none"
             />
-            {[low, high].map((x, i) => (
+            {cdf && (
+              <line
+                x1={b.left}
+                x2={b.left}
+                y1={b.Y([0, F(from), F(to)][region])}
+                y2={b.Y([F(from), F(to), 1][region])}
+                stroke={fill}
+                strokeWidth={6}
+              />
+            )}
+            {[from, to].map((x, i) => (
               <g key={i}>
                 <Line a={b} x={x} color={i ? plum : teal} dash />
                 {cdf && (
@@ -504,33 +570,59 @@ export function Normal({ mode = 13 }: { mode?: number }) {
               </g>
             ))}
           </Plot>
-          <Meters
-            items={[
-              ["左端累计", fmt(F(low), 4)],
-              ["右端累计", fmt(F(high), 4)],
-              ["区间概率", pct(p, 3), teal],
-            ]}
-          />
+          {simple ? (
+            <Meters
+              items={[
+                ["左端累计", fmt(F(low), 4)],
+                ["右端累计", fmt(F(high), 4)],
+                ["区间概率", pct(p, 3), teal],
+              ]}
+            />
+          ) : (
+            <div className="area-pick meters" role="group" aria-label="选择概率区域">
+              {names.map((key, i) => (
+                <button key={key} aria-pressed={region === i} onClick={() => R(i)}>
+                  <span>{key}</span>
+                  <strong>{pct(areas[i], 3)}</strong>
+                </button>
+              ))}
+            </div>
+          )}
         </>
       }
       controls={
         <>
           {!simple && (
             <>
-              <Range label="均值 μ" value={mu} min={-3} max={3} step={0.1} set={M} />
-              <Range label="标准差 σ" value={sd} min={0.4} max={2.5} step={0.1} set={S} />
+              <Range
+                label="均值 μ"
+                value={mu}
+                min={height ? 15 : -3}
+                max={height ? 25 : 3}
+                step={0.1}
+                set={M}
+              />
+              <Range
+                label="标准差 σ"
+                value={sd}
+                min={height ? 1 : 0.4}
+                max={height ? 5 : 2.5}
+                step={0.1}
+                set={S}
+              />
             </>
           )}
-          <Range label="左端 a" value={low} min={b.x1} max={high} step={simple ? 0.01 : 0.1} set={L} />
-          <Range label="右端 b" value={high} min={low} max={b.x2} step={simple ? 0.01 : 0.1} set={H} />
+          <Range label="左端 a" value={low} min={left} max={high} step={0.01} display={fmt(low)} set={L} />
+          <Range label="右端 b" value={high} min={low} max={right} step={0.01} display={fmt(high)} set={H} />
           {!simple ? (
             <div>
-              <span className="control-title">以均值为中心取区间</span>
-              <div className="seg">
+              <span className="control-title">比较常用范围</span>
+              <div className="seg normal-ranges">
                 {[1, 2, 3].map((k) => (
                   <button
                     key={k}
                     onClick={() => {
+                      R(1);
                       L(+(mu - k * sd).toFixed(2));
                       H(+(mu + k * sd).toFixed(2));
                     }}
@@ -538,6 +630,10 @@ export function Normal({ mode = 13 }: { mode?: number }) {
                     ±{k}σ
                   </button>
                 ))}
+              </div>
+              <div className="seg normal-ranges">
+                <button onClick={() => quantiles(false)}>中央 95%</button>
+                <button onClick={() => quantiles(true)}>右尾 5%</button>
               </div>
             </div>
           ) : (
@@ -551,24 +647,73 @@ export function Normal({ mode = 13 }: { mode?: number }) {
               把区间缩成一个点
             </button>
           )}
+          {!simple && (
+            <button className="secondary height-preset" onClick={loadHeight}>
+              {height ? "还原株高例题" : "载入株高例题"}
+            </button>
+          )}
         </>
       }
       footer={
         <>
           <Insight>
-            {simple
-              ? "均匀分布在 [0, 0.5] 上的密度是 2。高度可以超过 1，面积始终不超过 1。"
-              : "灰虚线是均值。增大 σ，曲线会变矮变宽。图窗外仍有尾部，整条曲线的面积为 1。"}
-            {low === high ? "区间宽度为 0，概率也为 0。" : ""}
+            {simple ? (
+              "均匀分布在 [0, 0.5] 上的密度是 2。高度可以超过 1，面积始终不超过 1。"
+            ) : (
+              <>
+                <b>{["X ≤ " + fmt(low), fmt(low) + " ＜ X ≤ " + fmt(high), "X ＞ " + fmt(high)][region]}</b>
+                {height ? " 厘米" : ""} 对应
+                <b>
+                  {" "}
+                  {
+                    [
+                      "Z ≤ " + fmt(parts.za),
+                      fmt(parts.za) + " ＜ Z ≤ " + fmt(parts.zb),
+                      "Z ＞ " + fmt(parts.zb),
+                    ][region]
+                  }
+                </b>
+                ，概率约为 <b>{pct(areas[region], 3)}</b>。
+                {region === 2 && Math.abs(parts.right - 0.05) < 1e-8
+                  ? "5% 都留在右侧，分界点约为 1.645 个标准差。"
+                  : region === 1 && Math.abs(p - 0.95) < 1e-8 && Math.abs(parts.za + parts.zb) < 1e-8
+                    ? "两端各留 2.5%，界限约为 ±1.96 个标准差。点「±2σ」对比覆盖面积。"
+                    : region === 1 && Math.abs(parts.za + 2) < 1e-8 && Math.abs(parts.zb - 2) < 1e-8
+                      ? "两端各留约 2.275%，中间比 95% 多约 0.45 个百分点。"
+                      : cdf
+                        ? "纵轴上的粗线表示所选概率。"
+                        : z
+                          ? "横轴改为离均值的标准差倍数，面积保持不变。"
+                          : "灰虚线是均值。改变 σ 时观察同一范围的面积。"}
+              </>
+            )}
+            {low === high ? "区间宽度为 0，区间概率也为 0。" : ""}
           </Insight>
           <Calc summary={simple ? "核对面积" : "标准化并核对概率"}>
             {!simple && (
-              <p>
-                z = (x − μ) / σ。左端 z 为 {fmt((low - mu) / sd)}，右端 z 为 {fmt((high - mu) / sd)}。
-              </p>
+              <>
+                <p>
+                  左端 z = ({fmt(low)} − ({fmt(mu)})) / {fmt(sd)} ≈ {fmt(parts.za, 5)}，右端 z = ({fmt(high)} −
+                  ({fmt(mu)})) / {fmt(sd)} ≈ {fmt(parts.zb, 5)}。
+                </p>
+                <p>
+                  左尾 F(a) ≈ {fmt(parts.left, 6)}，右尾 1 − F(b) ≈ {fmt(parts.right, 6)}
+                  。标准化后两端之间的面积不变。图窗外的尾部也计入概率。
+                </p>
+              </>
             )}
             <p>
-              P(a &lt; X ≤ b) = F(b) − F(a) ≈ {fmt(F(high), 5)} − {fmt(F(low), 5)} ≈ {fmt(p, 5)}。
+              {!simple && low >= mu ? (
+                <>
+                  P(a &lt; X ≤ b) = P(X &gt; a) − P(X &gt; b) ≈ {fmt(normalCDF(-parts.za, 0, 1), 7)} −{" "}
+                  {fmt(parts.right, 7)} ≈ {fmt(p, 7)}。右端很远时用右尾概率相减，可避免把两个累计概率都舍入成
+                  1。
+                </>
+              ) : (
+                <>
+                  P(a &lt; X ≤ b) = F(b) − F(a) ≈ {fmt(F(to), 6)} − {fmt(F(from), 6)} ≈ {fmt(p, 6)}。
+                </>
+              )}
             </p>
           </Calc>
         </>
@@ -651,7 +796,11 @@ export function CountLaw({ kind }: { kind: number }) {
   const exact = type === 0 ? binomialPMF(k, n, p) : exactBinomial(k, n, p, type > 0 ? "右尾" : "左尾");
   const norm = (x: number) => normalCDF(x, mu, sd);
   const approxNormal =
-    type === 0 ? norm(k + 0.5) - norm(k - 0.5) : type < 0 ? norm(k + 0.5) : normalCDF(mu - k + 0.5, 0, sd);
+    type === 0
+      ? normalParts(k - 0.5, k + 0.5, mu, sd).middle
+      : type < 0
+        ? norm(k + 0.5)
+        : normalCDF(mu - k + 0.5, 0, sd);
   const pois =
     type === 0
       ? poissonPMF(k, mu)
@@ -661,7 +810,7 @@ export function CountLaw({ kind }: { kind: number }) {
   const approxVal = approx === "泊松" ? pois : approxNormal;
   const plotN = approx === "正态";
   const approxPoints = v.map((_, i) =>
-    plotN ? norm(from + i + 0.5) - norm(from + i - 0.5) : poissonPMF(from + i, mu),
+    plotN ? normalParts(from + i - 0.5, from + i + 0.5, mu, sd).middle : poissonPMF(from + i, mu),
   );
   const bound = Math.log1p(-goal) / Math.log1p(-p);
   const minimum = Math.max(1, Math.ceil(bound - 1e-11));

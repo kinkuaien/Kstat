@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { chapterOf, chapters, numOf, pagesOf, units, type Page, type Target } from "./course.ts";
+import type { PracticeOpen } from "./review.tsx";
 import marks from "../course/emphasis.json";
 import { Seg } from "../labs/ui.tsx";
 
@@ -111,7 +112,15 @@ export function MarkedBody({ text, ids }: { text: string; ids: string[] }) {
   pieces.push(text.slice(start));
   return <p>{pieces}</p>;
 }
-export function Priorities({ go, done }: { go: (n: Target) => void; done: string[] }) {
+export function Priorities({
+  go,
+  done,
+  practice,
+}: {
+  go: (n: Target) => void;
+  done: string[];
+  practice: PracticeOpen;
+}) {
   const [filter, type] = useState(0),
     [chapter, select] = useState("全课");
   const colors: Hue[] = ["red", "blue", "dim"];
@@ -151,11 +160,26 @@ export function Priorities({ go, done }: { go: (n: Target) => void; done: string
           已学 {list.filter((u) => done.includes(u.id)).length} / {list.length} 节
         </small>
       </div>
-      {filter === 0 && first && (
-        <button className="primary" onClick={() => go({ id: first.id, tab: "知识讲解" })}>
-          从 {numOf(first.id)} 继续复习 <ArrowRight size={17} />
-        </button>
-      )}
+      <div className="priority-actions">
+        {first && (
+          <button className="primary" onClick={() => go({ id: first.id, tab: "知识讲解" })}>
+            从 {numOf(first.id)} 继续复习 <ArrowRight size={17} />
+          </button>
+        )}
+        {!!list.length && (
+          <button
+            className="secondary"
+            onClick={() =>
+              practice({
+                chapter: chapters.find((c) => c.title === chapter)?.id ?? "",
+                scope: (["红蓝重点", "红字", "蓝字", "淡字", "正文标色"] as const)[filter],
+              })
+            }
+          >
+            练习所选范围
+          </button>
+        )}
+      </div>
       {list.length === 0 && <p className="empty">本章没有此类标记，可选择其他范围。</p>}
       <div className="focus-grid">
         {list.map((u) => {
