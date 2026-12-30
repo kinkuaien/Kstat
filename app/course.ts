@@ -1,13 +1,21 @@
 import plan from "../planning/course-map.json";
 import corrections from "../planning/review.json";
 import cases from "../planning/examples.json";
+import { activityFor } from "../labs/guides/activities.ts";
 import marks from "../course/emphasis.json";
 
 export const release = plan.release;
 export type Page = (typeof plan.sources)[number]["pages"][number];
 export type Chapter = (typeof plan.sources)[number];
 export type Unit = Chapter["units"][number] & { bookSection?: string };
-export type Block = { title: string; pages: number[]; body: string; formula?: string[]; symbols?: string };
+export type Block = {
+  title: string;
+  pages: number[];
+  body: string;
+  formula?: string[];
+  symbols?: string;
+  reasons?: string[];
+};
 export type Worked = { question: string; steps: string[]; answer: string };
 export type Choice = { kind: "choice"; prompt: string; options: string[]; correct: number; feedback: string[] };
 export type Numeric = {
@@ -19,7 +27,17 @@ export type Numeric = {
   explanation: string;
 };
 export type Question = (Choice | Numeric) & { figure?: import("../labs/questions.tsx").Figure };
+export type Proof = { step: number; title: string; body: string; lines: [string, string][] };
 export type Lesson = {
+  guide?: {
+    title: string;
+    block: number;
+    proof?: Proof;
+    links: number[];
+    headings: string[];
+    bounds: [number, number, number][];
+    choices: number;
+  };
   goal: string;
   intro: string;
   blocks: Block[];
@@ -87,19 +105,38 @@ export const pageRange = (ns: number[]) => {
   }
   return parts.join("、");
 };
-export const lessonTabs = ["互动演示", "知识讲解", "例题推演", "随堂练习", "R 代码"] as const;
+export const lessonTabs = ["互动演示", "知识讲解", "例题推演", "随堂练习", "R 代码", "跟着学"] as const;
 export type Tab = (typeof lessonTabs)[number];
 export type Target = {
   id: string;
   tab?: Tab;
   page?: string;
+  proof?: true;
+  activity?: true;
+  step?: number;
   preset?: "height";
   example?: string;
   quiz?: number;
   block?: number;
   r?: string;
 };
-export const home: Target = { id: units[0].id, tab: "互动演示" };
+export const home: Target = { id: units[0].id, tab: "跟着学" };
+export function guided(id: string, step?: number): Target {
+  return step == null ? { id, tab: "跟着学" } : { id, tab: "跟着学", step };
+}
+// A formula can serve several consecutive steps. Preserve the current step
+// when returning to it, otherwise start at its first use in the model.
+export function stepForBlock(id: string, block: number, current?: number) {
+  const g = lessonFor(id).guide;
+  if (!g) return undefined;
+  if (current != null && g.links[current] === block) return current;
+  const first = g.links.indexOf(block);
+  return first < 0 ? undefined : first;
+}
+export const proofTarget = (id: string, proof: Proof): Target => ({
+  ...guided(id, proof.step - 1),
+  proof: true,
+});
 export const targetFor = (e: Example): Target => ({
   id: pages.get(pageId(e.source, e.start))!.unitId,
   tab: "例题推演",
@@ -110,6 +147,15 @@ export function locationFor(h: string): Target | null {
   if (!mapUnit.has(id)) return null;
   const tab = lessonTabs[Number(mode)] ?? lessonTabs[0];
   const target: Target = { id, tab };
+  if (tab === "跟着学" && key === "try" && activityFor(id)) target.activity = true;
+  if (tab === "跟着学" && key === "why") {
+    const proof = lessonFor(id).guide?.proof;
+    if (proof) return proofTarget(id, proof);
+  }
+  if (tab === "跟着学" && key && /^step-[1-9]\d*$/.test(key)) {
+    const i = Number(key.slice(5)) - 1;
+    if (lessonFor(id).guide?.headings[i]) target.step = i;
+  }
   if (tab === "互动演示" && id === "C03-U13" && key === "height") target.preset = key;
   if (tab === "例题推演" && key && (key === "local" || examplesFor(getUnit(id)).some((e) => e.number === key)))
     target.example = key;
@@ -124,17 +170,23 @@ export function address(t: Target) {
     t.id +
     "/" +
     lessonTabs.indexOf(t.tab ?? lessonTabs[0]) +
-    (t.preset
-      ? "/" + t.preset
-      : t.example
-        ? "/" + t.example
-        : t.r
-          ? "/" + t.r
-          : t.quiz != null
-            ? "/" + t.quiz
-            : t.block != null
-              ? "/" + t.block
-              : "")
+    (t.activity && activityFor(t.id) && t.tab === "跟着学"
+      ? "/try"
+      : t.tab === "跟着学" && t.proof
+        ? "/why"
+        : t.tab === "跟着学" && t.step != null
+          ? "/step-" + (t.step + 1)
+          : t.preset
+            ? "/" + t.preset
+            : t.example
+              ? "/" + t.example
+              : t.r
+                ? "/" + t.r
+                : t.quiz != null
+                  ? "/" + t.quiz
+                  : t.block != null
+                    ? "/" + t.block
+                    : "")
   );
 }
 
@@ -219,6 +271,35 @@ function buildIndex() {
       name + " " + u.id + " 第" + c.chapter + "章" + c.title,
       25,
     );
+    if (a.guide)
+      put(
+        a.guide.title,
+        name + " · 分步推导",
+        guided(u.id),
+        "跟着学",
+        [name, ...a.guide.headings].join(" "),
+        8,
+      );
+    const proof = a.guide?.proof;
+    if (proof)
+      put(
+        proof.title,
+        name + " · 推导依据",
+        proofTarget(u.id, proof),
+        "跟着学",
+        [name, proof.title, proof.body, ...proof.lines.flat()].join(" "),
+        9,
+      );
+    const task = activityFor(u.id);
+    if (task)
+      put(
+        task.goal,
+        name + " · 动手验证",
+        { ...guided(u.id), activity: true },
+        "跟着学",
+        name + " 动手验证 " + task.goal,
+        7,
+      );
     a.blocks.forEach((b, i) => {
       // Labels belong to a source page. Several derivations can share that page.
       const formulas = b.formula?.length
@@ -233,7 +314,7 @@ function buildIndex() {
         name,
         { id: u.id, tab: "知识讲解", block: i },
         "讲解",
-        [b.body, b.symbols, ...(b.formula ?? []), ...(formulas ?? []), name].join(" "),
+        [b.body, b.symbols, ...(b.formula ?? []), ...(b.reasons ?? []), ...(formulas ?? []), name].join(" "),
         4,
         formulas,
       );

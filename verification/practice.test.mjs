@@ -206,3 +206,143 @@ test("综合练习在未作答题中交错章节和题型，每节优先选一�
   assert.deepEqual(m.selectRound(first, p.responses, 5), first.map((e) => e.key).reverse());
   assert.deepEqual(m.selectRound(bank, {}, 5), keys.slice(0, 5));
 });
+
+test("分步学习和逐式展开可随备份恢复，旧格式不需要增加字段", () => {
+  const early = decode(JSON.stringify(old));
+  assert.deepEqual(early.paths, {});
+  assert.deepEqual(early.unfolded, {});
+  assert.deepEqual(early.verified, {});
+  const id = "C02-U09",
+    target = m.guided(id);
+  const a = remember(initial(), target, 10);
+  a.paths[id] = { step: 3, values: [9, 0, 3, 2], choice: 1, when: 12 };
+  a.unfolded[id + "/0"] = { level: 2, when: 13 };
+  a.unfolded[id + "/why"] = { level: 5, when: 13 };
+  a.verified[id] = { value: 4, when: 14 };
+  const b = decode(JSON.stringify(a));
+  assert.deepEqual(m.resume(b, id), target);
+  assert.deepEqual(b.paths, a.paths);
+  assert.deepEqual(b.unfolded, a.unfolded);
+  assert.deepEqual(a.verified, b.verified);
+  assert.deepEqual(m.locationFor("#/C03-U13/0/height"), { id: "C03-U13", tab: "互动演示", preset: "height" });
+  assert.deepEqual(m.locationFor("#/" + id + "/5/try"), { ...target, activity: true });
+  assert.deepEqual(m.locationFor("#/C02-U11/5/try"), m.guided("C02-U11"));
+  b.paths[id] = { step: m.lessonFor(id).guide.headings.length, values: [4, 0, 3, 2], when: 17 };
+  b.unfolded[id + "/0"] = { level: 1, when: 9 };
+  b.unfolded[id + "/why"] = { level: 3, when: 14 };
+  const newer = merge(a, b);
+  assert.equal(newer.paths[id].step, 8);
+  assert.equal(newer.unfolded[id + "/0"].level, 2);
+  assert.equal(newer.unfolded[id + "/why"].level, 3);
+  assert.deepEqual(merge(early, a).verified, a.verified);
+  assert.deepEqual(merge(a, early).verified, a.verified);
+  assert.equal(newer.position, a.position);
+  const v03 = { ...a };
+  delete v03.verified;
+  delete v03.paths;
+  delete v03.unfolded;
+  v03.position = "#/C02-U09/1/0";
+  v03.places = {};
+  const previous = decode(JSON.stringify(v03));
+  assert.equal(previous.position, v03.position);
+  assert.deepEqual(previous.paths, {});
+});
+test("导入时拒绝超出范围的演示、伪造的验证记录和无效的公式展开位置", () => {
+  const id = "C02-U09",
+    attempt = { step: 0, values: [8, 0, 3, 2], when: 20 };
+  const check = (s) => decode(JSON.stringify({ ...initial(), ...s }));
+  for (const patch of [
+    { step: -1 },
+    { step: 9 },
+    { step: 1.5 },
+    { choice: -1 },
+    { choice: 3 },
+    { choice: null },
+    { values: null },
+    { values: ["6", 0, 3, 2] },
+    { values: [4] },
+    { values: [6, 0, 16, 2] },
+    { values: [8, 0, 3, 1] },
+    { values: [6.5, 1, 3, 2] },
+    { values: [17, 0, 3, 2] },
+    { values: [6, 2, 3, 2] },
+    { when: -1 },
+  ])
+    assert.throws(() => check({ paths: { [id]: { ...attempt, ...patch } } }));
+  for (const k of ["missing", "constructor", "toString", "__proto__"])
+    assert.throws(() => check({ paths: { [k]: attempt } }));
+  for (const [key, level] of [
+    [id + "/why/1", 2],
+    [id + "/why", 9],
+    [id + "/why", 0],
+    ["C02-U01/why", 1],
+    ["__proto__/why", 1],
+    [id + "/00", 1],
+    [id + "/0/1", 1],
+    [id + "/0", 4],
+    [id + "/0", 0],
+    [id + "/0", 1.5],
+    ["C02-U01/0", 1],
+    ["constructor/0", 1],
+  ])
+    assert.throws(() => check({ unfolded: { [key]: { level, when: 10 } } }));
+  for (const [key, value] of [
+    [id, 8],
+    [id, 4.5],
+    [id, "4"],
+    ["C02-U01", 2],
+    ["__proto__", 4],
+  ])
+    assert.throws(() => check({ verified: { [key]: { value, when: 22 } } }));
+});
+
+test("每一步能独立定位，讲解跳回同一步；旧的无步骤地址保留续学语义", () => {
+  let count = 0;
+  for (const { id } of plan.sources.flatMap((c) => c.units)) {
+    const g = m.lessonFor(id).guide;
+    g.links.forEach((block, step) => {
+      const t = m.guided(id, step);
+      assert.equal(m.address(t), "#/" + id + "/5/step-" + (step + 1));
+      assert.deepEqual(m.locationFor(m.address(t)), t);
+      assert.equal(m.stepForBlock(id, block, step), step);
+      assert.equal(m.stepForBlock(id, block, g.links.length), g.links.indexOf(block));
+      count++;
+    });
+    for (const key of [
+      "step-0",
+      "step-01",
+      "step-2.9",
+      "step-" + (g.links.length + 1),
+      "step--2",
+      "step-NaN",
+      "step-",
+    ]) {
+      assert.deepEqual(m.locationFor("#/" + id + "/5/" + key), m.guided(id));
+    }
+    assert.deepEqual(m.locationFor("#/" + id + "/5"), m.guided(id));
+  }
+  assert.equal(count, 578);
+});
+
+test("重点追问在搜索中可定位，链接只对授课的对应步骤生效", () => {
+  const proofs = readJSON("course/proofs.json");
+  const redBlue = Object.entries(readJSON("course/emphasis.json").overview)
+    .filter(([, v]) => v.kind === "red" || v.kind === "blue")
+    .map(([id]) => id);
+  assert.equal(redBlue.length, 64);
+  assert.deepEqual(Object.keys(proofs).sort(), redBlue.sort());
+  for (const [id, p] of Object.entries(proofs)) {
+    const t = { ...m.guided(id, p.step - 1), proof: true };
+    assert.deepEqual(m.proofTarget(id, p), t);
+    const state = remember(initial(), t, 10);
+    state.unfolded[id + "/why"] = { level: p.lines.length, when: 11 };
+    assert.deepEqual(decode(JSON.stringify(state)).unfolded, state.unfolded);
+    assert.equal(m.address(t), "#/" + id + "/5/why");
+    assert.deepEqual(m.locationFor(m.address(t)), t);
+    assert.ok(
+      m.search(p.title).some((h) => h.target.proof && h.target.id === id),
+      id,
+    );
+  }
+  assert.deepEqual(m.locationFor("#/C02-U01/5/why"), m.guided("C02-U01"));
+});

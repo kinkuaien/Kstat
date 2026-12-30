@@ -71,7 +71,29 @@ try {
         ];
   for (let key of [
     ...cases,
-    ...(within.length ? [] : ["C02-U05/1", "C02-U05/2", "C02-U05/4", "C02-U04/3/2", "C03-U16/3", "C03-U13/1"]),
+    ...(all && !within.length ? cases.map((id) => id + "/5") : []),
+    ...(all && !within.length
+      ? Object.keys((await import("../labs/guides/activities.ts")).activities).map((id) => id + "/5/try")
+      : []),
+    ...(all && !within.length
+      ? Object.keys((await import("../labs/guides/activities.ts")).activities).map((id) => id + "/5/why")
+      : []),
+    ...(within.length
+      ? []
+      : [
+          ...(all ? [] : ["C02-U09/5/why", "C11-U02/5/why"]),
+          "C02-U09/5/step-6",
+          "C05-U06/5/step-1",
+          "C09-U03/5/step-3",
+          "C13-U04/5/step-4",
+          "C14-U11/5/step-5",
+          "C02-U05/1",
+          "C02-U05/2",
+          "C02-U05/4",
+          "C02-U04/3/2",
+          "C03-U16/3",
+          "C03-U13/1",
+        ]),
   ]) {
     const dest = "#/" + key + (key.includes("/") ? "" : "/0");
     await page.evaluate((s) => {
@@ -79,6 +101,12 @@ try {
     }, dest);
     await page.waitForTimeout(160);
     await page.locator(".learning").waitFor();
+    if (key.endsWith("/why")) {
+      await page.locator(".gd-proof[open] .step-tools .alt").click();
+      await page.locator(".gd-proof .eq-row:nth-child(3)").waitFor();
+      const glossary = page.locator(".gd-proof .gd-notation > summary");
+      if (await glossary.count()) await glossary.click();
+    }
     await audit(key);
   }
   if (!within.length) {
@@ -89,6 +117,12 @@ try {
         .click();
       await page.locator("dialog[open]").waitFor();
       await audit(item);
+      if (item === "课程说明") {
+        for (const [i, name] of ["同一起点比较", "向量与标准差"].entries()) {
+          await page.locator("dialog .gd-primer > summary").nth(i).click();
+          await audit(name);
+        }
+      }
       await page.keyboard.press("Escape");
       await page.locator("dialog").waitFor({ state: "detached" });
     }
@@ -110,7 +144,7 @@ try {
     });
     await page.locator(".entry input").fill("6");
     await page.locator(".quiz [type=submit]").click();
-    await page.locator(".check-concept summary").click();
+    await page.locator(".check-concept > summary").click();
     await page.locator(".numeric-hint").waitFor();
     await audit("错答提示与考点");
     await page.getByRole("button", { name: "我的学习", exact: true }).first().click();
@@ -123,7 +157,7 @@ try {
     await audit("专项练习题目");
     await page.locator("dialog .entry input").fill("5");
     await openInside("提交答案");
-    await page.locator("dialog .check-concept summary").click();
+    await page.locator("dialog .check-concept > summary").click();
     await audit("专项练习反馈");
     await openInside("查看本轮结果");
     await audit("专项练习结果");

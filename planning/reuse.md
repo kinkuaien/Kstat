@@ -67,3 +67,13 @@
 - [错题本](https://github.com/Antlovecat/ant-cuotiben) 的 v4.4.0 侧重 Windows 桌面题目整理。现有教材的练习已有固定标识、判分规则和章节顺序，可以直接关联讲解，不需要引入独立题库和桌面运行时。
 
 以上两项仅作选型参考，未运行它们的应用，也未复制代码或素材。新增功能复用项目锁定的 React、KaTeX、IndexedDB、SVG 和统计计算模块，未新增运行依赖。使用同一套数据测试网页版、单文件与 iPad 包内网页，学习记录仍在设备上处理。
+
+## Kstat v0.4.0 的分步学习
+
+2026 年 12 月 30 日，在 GitHub 以中英文检索交互统计教学、公式分步推导与数学练习，查阅公开版本、问题与合并请求，并阅读以下源码。
+
+- [Seeing Theory](https://github.com/seeingtheory/Seeing-Theory) 的 distributions.js 把直接操作和概率图联系起来。Kstat 沿用本地 SVG 与统计模块，以同一组输入同时计算图、代入式和结论。
+- [Google Mathsteps](https://github.com/google/mathsteps) 的 stepThrough.js 用连续等式描述代数步骤。该仓库已归档，许可为 Apache 2.0。代数变形无法独立交代统计假设和抽样条件，故按原式逐条写理由。
+- [Mathigon Textbooks](https://github.com/mathigon/textbooks) 的 content/probability/functions.ts 展示了读者操作与练习反馈的衔接。未按开放许可引入其课程或组件。Kstat 的任务直接关联本课红蓝标记、统计条件与单元进度。
+
+以上是源码审查，未运行上游应用，也未复制它们的教材、源码和素材。实测对象为本项目的 React、KaTeX、SVG、R 复算与离线保存组合。无需新账号、网络计算或新增运行依赖。

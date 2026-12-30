@@ -17,6 +17,7 @@ import {
   CodeXml,
   Files,
   Library,
+  ListOrdered,
   ListChecks,
   Menu,
   NotebookPen,
@@ -33,6 +34,7 @@ import {
   chapterOf,
   chapters,
   getUnit,
+  guided,
   home,
   indexOf,
   keyFor,
@@ -70,8 +72,11 @@ import { Interactive } from "../labs/index.tsx";
 import { Practice, type PracticeOpen } from "./review.tsx";
 import { finished, currentIndex } from "./practice.ts";
 import icon from "./icon.svg";
+import { Guided, ActivityView } from "./guided.tsx";
+import { guides } from "../labs/guides/index.ts";
 
 const names: Record<Tab, typeof ChartSpline> = {
+  跟着学: ListOrdered,
   互动演示: ChartSpline,
   知识讲解: BookOpen,
   例题推演: PencilLine,
@@ -192,7 +197,7 @@ function Sidebar({
                     aria-current={unit.id === u.id ? "page" : undefined}
                     onClick={() => {
                       set(a.id);
-                      go(unit.id === u.id ? { id: u.id } : resume(p, u.id));
+                      go(unit.id === u.id ? guided(u.id) : resume(p, u.id));
                     }}
                   >
                     <span className="ordinal">
@@ -329,6 +334,16 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
       })
       .catch((e) => report("未能保存。" + (e instanceof Error ? e.message : "请先导出备份。")));
   }
+  function unfold(key: string, level: number) {
+    const current = ref.current;
+    write({
+      ...current,
+      unfolded: {
+        ...current.unfolded,
+        [key]: { level, when: Math.max(Date.now(), current.updated + 1) },
+      },
+    });
+  }
   function visit(to: Target, skip = false, retry = false) {
     const t = clean(to);
     if (!skip) {
@@ -347,6 +362,18 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
     scroll.current?.scrollTo(0, 0);
     const current = ref.current;
     const next = remember(current, t, Math.max(Date.now(), current.updated + 1));
+    if (t.step != null && t.tab === "跟着学") {
+      const prev = current.paths[t.id];
+      next.paths = {
+        ...current.paths,
+        [t.id]: {
+          values: prev?.values ?? guides[t.id].controls.map((c) => c.initial),
+          choice: prev?.choice,
+          step: t.step,
+          when: next.seen[t.id],
+        },
+      };
+    }
     if (retry && t.quiz != null) {
       const k = keyFor(t.id, t.quiz);
       next.working = { ...next.working, [k]: next.working[k] ?? { input: "", when: Date.now() } };
@@ -369,7 +396,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
     const cur = ref.current;
     if (!cur.done.includes(unit.id)) write({ ...cur, done: [...cur.done, unit.id] });
     if (advance) {
-      if (next) visit({ id: next.id });
+      if (next) visit(guided(next.id));
       else dialog({ type: "library", tab: "最近" });
     }
   }
@@ -417,6 +444,15 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
       drawer.current?.querySelector("button")?.focus();
     }
   }, [sidebar, small]);
+  useEffect(() => {
+    const el = scroll.current?.querySelector<HTMLElement>(".lesson-tabs [aria-current=page]");
+    if (el && el.parentElement) {
+      const host = el.parentElement;
+      const x = el.getBoundingClientRect(),
+        v = host.getBoundingClientRect();
+      if (x.left < v.left || x.right > v.right) host.scrollLeft += x.left - v.left - (v.width - x.width) / 2;
+    }
+  }, [unit.id, tab, small, sidebar]);
   const close = () => dialog(null),
     onOpen = (s: string) => dialog({ type: "source", page: s });
   const props = { unit, nav, go: visit, openSource: onOpen };
@@ -539,7 +575,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
                   className="icon"
                   disabled={!prev}
                   aria-label="上一节"
-                  onClick={() => visit({ id: prev.id })}
+                  onClick={() => visit(guided(prev.id))}
                 >
                   <ArrowLeft size={18} />
                 </button>
@@ -550,15 +586,15 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
                   className="icon"
                   disabled={!next}
                   aria-label="下一节"
-                  onClick={() => visit({ id: next.id })}
+                  onClick={() => visit(guided(next.id))}
                 >
                   <ArrowRight size={18} />
                 </button>
               </div>
             </div>
-            <p className="goal">{a.goal}</p>
+            <p className="goal">{tab === "跟着学" ? (guides[unit.id]?.setup ?? a.goal) : a.goal}</p>
             <div className="lesson-tabs" role="navigation" aria-label="学习方式">
-              {lessonTabs
+              {[lessonTabs[5], ...lessonTabs.slice(0, 5)]
                 .filter((t) => t !== "R 代码" || hasR)
                 .map((t) => {
                   const Icon = names[t];
@@ -567,7 +603,13 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
                       key={t}
                       aria-current={t === tab ? "page" : undefined}
                       onClick={() =>
-                        visit(t === tab && t === "知识讲解" ? { id: unit.id, tab: t } : resume(p, unit.id, t))
+                        visit(
+                          t === "跟着学"
+                            ? guided(unit.id)
+                            : t === tab && t === "知识讲解"
+                              ? { id: unit.id, tab: t }
+                              : resume(p, unit.id, t),
+                        )
                       }
                     >
                       <Icon size={18} />
@@ -593,8 +635,58 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
             {tab !== "互动演示" && (
               <div className="learning" key={address(nav)}>
                 <ErrorBoundary>
-                  {tab === "知识讲解" ? (
-                    <Article {...props} readingAt={readingAt} go={(t) => visit(t, false, t.quiz != null)} />
+                  {tab === "跟着学" && nav.activity ? (
+                    <ActivityView
+                      unit={unit}
+                      go={visit}
+                      verified={p.verified[unit.id]}
+                      onSolved={(value) => {
+                        const current = ref.current;
+                        write({
+                          ...current,
+                          verified: {
+                            ...current.verified,
+                            [unit.id]: { value, when: Math.max(Date.now(), current.updated + 1) },
+                          },
+                        });
+                      }}
+                    />
+                  ) : tab === "跟着学" ? (
+                    <Guided
+                      openProof={nav.proof && p.position === address(nav)}
+                      proofLevel={p.unfolded[unit.id + "/why"]?.level ?? 1}
+                      unfoldProof={(n) => unfold(unit.id + "/why", n)}
+                      verified={!!p.verified[unit.id]}
+                      unit={unit}
+                      go={visit}
+                      data={p.paths[unit.id]}
+                      save={(entry) => {
+                        const current = ref.current;
+                        const when = Math.max(Date.now(), current.updated + 1);
+                        let next = current;
+                        if (entry.step !== (current.paths[unit.id]?.step ?? 0)) {
+                          // Share the displayed step without logging every point dragged.
+                          const index = entry.step < a.guide!.headings.length ? entry.step : undefined;
+                          next = remember(current, guided(unit.id, index), when);
+                          try {
+                            history.replaceState({}, "", next.position);
+                          } catch {}
+                        }
+                        write({
+                          ...next,
+                          paths: { ...current.paths, [unit.id]: { ...entry, when } },
+                        });
+                      }}
+                    />
+                  ) : tab === "知识讲解" ? (
+                    <Article
+                      {...props}
+                      readingAt={readingAt}
+                      step={p.paths[unit.id]?.step}
+                      expanded={p.unfolded}
+                      unfold={unfold}
+                      go={(t) => visit(t, false, t.quiz != null)}
+                    />
                   ) : tab === "例题推演" ? (
                     <Cases
                       {...props}
@@ -630,7 +722,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
                   onClick={() => {
                     const j = mainList.findIndex((u) => u.id === unit.id);
                     if (j === mainList.length - 1) dialog({ type: "emphasis" });
-                    else visit({ id: mainList[j + 1].id, tab: "知识讲解" });
+                    else visit({ id: mainList[j + 1].id, tab: tab === "跟着学" ? "跟着学" : "知识讲解" });
                   }}
                 >
                   {unit.id === mainList.at(-1)?.id ? "回到重点目录" : "下一个重点"}
@@ -639,7 +731,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
               </div>
             )}
             <footer className="unit-end">
-              <button className="text alt" disabled={!prev} onClick={() => visit({ id: prev.id })}>
+              <button className="text alt" disabled={!prev} onClick={() => visit(guided(prev.id))}>
                 <ArrowLeft size={17} />
                 上一节
               </button>
@@ -654,7 +746,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
               </button>
               <button
                 className="text"
-                onClick={() => (next ? visit({ id: next.id }) : dialog({ type: "library", tab: "错题" }))}
+                onClick={() => (next ? visit(guided(next.id)) : dialog({ type: "library", tab: "错题" }))}
               >
                 {next ? "下一节" : "查看错题"}
                 {next && <span> · {next.title}</span>} <ArrowRight size={17} />
@@ -702,7 +794,7 @@ function App({ loaded, start, protectedFile }: { loaded: Progress; start: Target
       {modal?.type === "about" && <About close={close} />}
       {modal?.type === "emphasis" && (
         <Dialog title="重点复习" dismiss={close} style="emphasis">
-          <Priorities go={visit} done={p.done} practice={practice} />
+          <Priorities go={visit} done={p.done} verified={p.verified} practice={practice} />
         </Dialog>
       )}
       {modal?.type === "notes" && (

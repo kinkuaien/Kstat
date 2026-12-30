@@ -95,7 +95,7 @@ assert.equal(data.stage,process.argv[3]);
 assert.ok(data.width>=600 && data.height>=600);
 assert.match(data.local,/本地课程/);
 if(data.stage==="cycle") {
-  assert.deepEqual(data.verified, ["resume","round",process.argv[4]==="1"?"index":"slides","latin","review","regression","quiz","formula"]);
+  assert.deepEqual(data.verified, ["resume","guided","round",process.argv[4]==="1"?"index":"slides","latin","review","regression","quiz","formula"]);
 }
 NODE
 done

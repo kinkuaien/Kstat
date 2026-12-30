@@ -57,3 +57,32 @@ test("全部练习的判分函数均拒绝空输入和无效选项，正确项�
       }
     }
 });
+
+test("113 道数值题在容差内、端点与刚越界的两个方向都按同一规则判分", () => {
+  let n = 0;
+  for (const [id, l] of Object.entries(getContent().lessons))
+    for (const [i, q] of l.questions.entries()) {
+      if (q.kind !== "number") continue;
+      const context = id + " 第 " + (i + 1) + " 题";
+      n++;
+      assert.ok(q.tolerance >= 0, context);
+      const justOutside = Math.max(
+        64 * Number.EPSILON * Math.max(1, Math.abs(q.answer), q.tolerance),
+        q.tolerance * 1e-6,
+      );
+      for (const sign of [-1, 1]) {
+        for (const factor of [0, 0.5, 1])
+          assert.equal(
+            grade(q, String(q.answer + sign * q.tolerance * factor)),
+            true,
+            context + " 容差内或端点",
+          );
+        assert.equal(
+          grade(q, String(q.answer + sign * (q.tolerance + justOutside))),
+          false,
+          context + " 超出容差",
+        );
+      }
+    }
+  assert.equal(n, 113);
+});

@@ -1,6 +1,9 @@
+import { activityFor } from "../labs/guides/activities.ts";
 import { grade, validAnswer } from "./grading.ts";
 import {
   address,
+  home,
+  guided,
   getUnit,
   keyFor,
   lessonFor,
@@ -18,7 +21,13 @@ export type Answer = { tries: number; correct: boolean; wasWrong: boolean; last:
 export type SolutionState = { draft: string; level: number; when: number };
 export type Resume = { to: string; when: number };
 export type Pending = { input: string; when: number };
+export type PathState = { step: number; values: number[]; choice?: number; when: number };
+export type LevelState = { level: number; when: number };
+export type Verified = { value: number; when: number };
 export type Progress = {
+  verified: Record<string, Verified>;
+  paths: Record<string, PathState>;
+  unfolded: Record<string, LevelState>;
   places: Record<string, Resume>;
   solutions: Record<string, SolutionState>;
   working: Record<string, Pending>;
@@ -38,13 +47,16 @@ export type Progress = {
 export function initial(): Progress {
   return {
     schema: 1,
+    paths: {},
+    verified: {},
+    unfolded: {},
     places: {},
     solutions: {},
     working: {},
     round: null,
     app: "Kstat",
     updated: 0,
-    position: "#/" + units[0].id + "/0",
+    position: address(home),
     visited: [],
     done: [],
     saved: [],
@@ -86,9 +98,10 @@ export function resume(p: Progress, id: string, tab?: Tab): Target {
     .map((tab) => p.places[placeKey({ id, tab })])
     .filter(Boolean)
     .sort((a, b) => b.when - a.when)[0];
-  return locationFor(entry?.to ?? "") ?? { id };
+  return locationFor(entry?.to ?? "") ?? guided(id);
 }
 export function describePlace(t: Target) {
+  if (t.activity) return "动手验证";
   if (t.example) return t.example === "local" ? "迁移例题" : "例 " + t.example;
   if (t.quiz != null) return "随堂练习 · 第 " + (t.quiz + 1) + " 题";
   if (t.block != null) return "知识讲解 · " + lessonFor(t.id).blocks[t.block].title;
@@ -120,6 +133,66 @@ export function decode(text: string): Progress {
     const t = v && typeof v.to === "string" && locationFor(v.to);
     if (!t || placeKey(t) !== k || address(t) !== v.to || !stamp(v.when)) throw Error("学习位置有误");
     safe.places[k] = { to: v.to, when: v.when };
+  }
+  for (const [id, entry] of entries<Verified>(p.verified)) {
+    const activity = activityFor(id),
+      range = activity && lessonFor(id)?.guide?.bounds[activity.control];
+    if (!activity || !range || !entry || !stamp(entry.when) || !Number.isFinite(entry.value))
+      throw Error("验证记录有误");
+    const [low, high, step] = range;
+    const n = (entry.value - low) / step;
+    if (
+      entry.value < low ||
+      entry.value > high ||
+      Math.abs(n - Math.round(n)) > 1e-7 ||
+      !activity.accepts(entry.value)
+    )
+      throw Error("记录未达到验证目标");
+    safe.verified[id] = { value: entry.value, when: entry.when };
+  }
+  for (const [id, state] of entries<PathState>(p.paths)) {
+    const guide = mapUnit.has(id) && lessonFor(id).guide;
+    if (
+      !guide ||
+      !state ||
+      !stamp(state.when) ||
+      !stamp(state.step) ||
+      state.step > guide.headings.length ||
+      !Array.isArray(state.values) ||
+      state.values.length !== guide.bounds.length ||
+      (state.choice !== undefined && (!stamp(state.choice) || state.choice >= guide.choices))
+    )
+      throw Error("分步学习记录有误");
+    const values = guide.bounds.map(([min, max, step], i) => {
+      const v = state.values[i],
+        ticks = (v - min) / step;
+      if (
+        !Number.isFinite(v) ||
+        v < min ||
+        v > max ||
+        !Number.isFinite(ticks) ||
+        Math.abs(ticks - Math.round(ticks)) > 1e-7
+      )
+        throw Error("演示参数超出范围");
+      return Number((min + Math.round(ticks) * step).toPrecision(12));
+    });
+    safe.paths[id] = { step: state.step, values, when: state.when, choice: state.choice };
+  }
+  for (const [key, entry] of entries<LevelState>(p.unfolded)) {
+    const [id, ix] = key.split("/");
+    const lesson = mapUnit.has(id) ? lessonFor(id) : undefined;
+    const max = ix === "why" ? lesson?.guide?.proof?.lines.length : lesson?.blocks[Number(ix)]?.formula?.length;
+    if (
+      !max ||
+      key !== id + "/" + (ix === "why" ? "why" : Number(ix)) ||
+      !entry ||
+      !stamp(entry.when) ||
+      !stamp(entry.level) ||
+      entry.level < 1 ||
+      entry.level > max
+    )
+      throw Error("公式步骤有误");
+    safe.unfolded[key] = { level: entry.level, when: entry.when };
   }
   for (const [k, v] of entries<SolutionState>(p.solutions)) {
     const max = solutionLimits.get(k);
@@ -233,6 +306,9 @@ export function merge(a: Progress, b: Progress): Progress {
   const solutions = newer(a.solutions, b.solutions);
   return {
     ...a,
+    verified: newer(a.verified, b.verified),
+    paths: newer(a.paths, b.paths),
+    unfolded: newer(a.unfolded, b.unfolded),
     working,
     places,
     solutions,

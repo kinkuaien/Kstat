@@ -1,6 +1,18 @@
 import { useState, type ReactNode } from "react";
-import { ArrowRight, Check } from "lucide-react";
-import { chapterOf, chapters, numOf, pagesOf, units, type Page, type Target } from "./course.ts";
+import { ArrowRight, Check, CircleHelp, ListOrdered, SlidersHorizontal } from "lucide-react";
+import {
+  guided,
+  proofTarget,
+  lessonFor,
+  chapterOf,
+  chapters,
+  numOf,
+  pagesOf,
+  units,
+  type Page,
+  type Target,
+} from "./course.ts";
+import type { Progress } from "./progress.ts";
 import type { PracticeOpen } from "./review.tsx";
 import marks from "../course/emphasis.json";
 import { Seg } from "../labs/ui.tsx";
@@ -115,10 +127,12 @@ export function MarkedBody({ text, ids }: { text: string; ids: string[] }) {
 export function Priorities({
   go,
   done,
+  verified,
   practice,
 }: {
   go: (n: Target) => void;
   done: string[];
+  verified: Progress["verified"];
   practice: PracticeOpen;
 }) {
   const [filter, type] = useState(0),
@@ -132,6 +146,8 @@ export function Priorities({
         ? pagesOf(u).some((p) => marker(p.id))
         : flag(u.id)?.kind === colors[filter - 1],
   );
+  const experiments = list.filter((u) => important(u.id)),
+    passed = experiments.filter((u) => verified[u.id]);
   const first = list.find((u) => !done.includes(u.id));
   return (
     <div className="focus-sheet">
@@ -158,12 +174,22 @@ export function Priorities({
         </select>
         <small>
           已学 {list.filter((u) => done.includes(u.id)).length} / {list.length} 节
+          {experiments.length > 0 && (
+            <>
+              　已验证 {passed.length} / {experiments.length}
+            </>
+          )}
         </small>
       </div>
       <div className="priority-actions">
         {first && (
           <button className="primary" onClick={() => go({ id: first.id, tab: "知识讲解" })}>
             从 {numOf(first.id)} 继续复习 <ArrowRight size={17} />
+          </button>
+        )}
+        {!!list.length && (
+          <button className="secondary" onClick={() => go({ id: (first ?? list[0]).id, tab: "跟着学" })}>
+            分步学{filter === 0 ? "红蓝重点" : "所选范围"}
           </button>
         )}
         {!!list.length && (
@@ -184,7 +210,8 @@ export function Priorities({
       <div className="focus-grid">
         {list.map((u) => {
           const f = flag(u.id),
-            c = chapterOf(u.id);
+            c = chapterOf(u.id),
+            proof = lessonFor(u.id).guide?.proof;
           const ids = pagesOf(u)
             .filter((p) => marker(p.id))
             .map((p) => p.id);
@@ -203,6 +230,24 @@ export function Priorities({
                 {done.includes(u.id) && <Check size={16} />}
                 <ArrowRight size={17} />
               </button>
+              <div className="gd-item-links">
+                <button className="text" onClick={() => go(guided(u.id))}>
+                  <ListOrdered size={15} />
+                  跟着学
+                </button>
+                {important(u.id) && (
+                  <button className="text" onClick={() => go({ ...guided(u.id), activity: true })}>
+                    {verified[u.id] ? <Check size={15} /> : <SlidersHorizontal size={15} />}
+                    {verified[u.id] ? "已验证 · 再试" : "动手验证"}
+                  </button>
+                )}
+              </div>
+              {proof && (
+                <button className="text gd-proof-link" onClick={() => go(proofTarget(u.id, proof))}>
+                  <CircleHelp size={16} />
+                  <span>{proof.title}</span>
+                </button>
+              )}
               {filter === 4 && <TermRow ids={ids} open={(page) => go({ id: u.id, page, tab: "知识讲解" })} />}
               {filter === 4 && (
                 <div className="page-numbers">

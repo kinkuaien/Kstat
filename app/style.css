@@ -2253,13 +2253,13 @@ dialog.practice-dialog {
   border-top: 1px solid #1a55552b;
   padding-top: 4px;
 }
-.check-concept summary {
+.check-concept > summary {
   gap: 8px;
   min-height: 42px;
   font-size: 0.96em;
   line-height: 1.6;
 }
-.check-concept summary svg {
+.check-concept > summary svg {
   flex: none;
 }
 .check-concept p {

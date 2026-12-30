@@ -1,9 +1,12 @@
+import { Notation } from "./notation.tsx";
 import { memo, useMemo, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, Search } from "lucide-react";
+import { ArrowRight, ChartSpline, ChevronDown, Search } from "lucide-react";
 import {
   address,
   chapters,
+  guided,
   lessonFor,
+  stepForBlock,
   pageRange,
   search,
   searchModes,
@@ -28,6 +31,21 @@ const suggestions = [
   "C02-P026",
   "cor.test",
 ];
+export function RelatedStep({ id, block, current, go }: { id: string; block: number; current?: number } & Go) {
+  const g = lessonFor(id).guide,
+    step = stepForBlock(id, block, current);
+  if (!g || (step == null && block !== g.block)) return null;
+  return (
+    <button
+      className="text step-jump"
+      title={step == null ? g.title : g.headings[step]}
+      onClick={() => go(guided(id, step))}
+    >
+      <ChartSpline size={16} />
+      动手推导{step != null && " · 第 " + (step + 1) + " 步"}
+    </button>
+  );
+}
 export function RelatedQuestions({ id, block, go }: { id: string; block: number } & Go) {
   const list = bank.filter((e) => e.id === id && e.section === block);
   return list.map((e) => (
@@ -54,10 +72,18 @@ const FormulaResult = memo(function FormulaResult({ hit, go }: { hit: Hit } & Go
       {!!hit.formulas?.length && <small>关联页编号 · {hit.formulas.join("、")}</small>}
       <div className="lookup-math">
         {lines.slice(0, show ? lines.length : 1).map((s, i) => (
-          <MathLine key={i} value={s} />
+          <div className="lookup-line" key={i}>
+            <MathLine value={s} />
+            {show && b.reasons?.[i] && <p className="eq-reason">{b.reasons[i]}</p>}
+          </div>
         ))}
       </div>
-      {show && <p className="symbols">{b.symbols}</p>}
+      {show && (
+        <>
+          <p className="symbols">{b.symbols}</p>
+          <Notation lines={lines} id={id} />
+        </>
+      )}
       <div className="lookup-actions">
         <button className="text" aria-expanded={show} onClick={() => expand(!show)}>
           {show ? "收起" : lines.length > 1 ? "展开 " + lines.length + " 式与符号" : "查看符号含义"}{" "}
@@ -66,6 +92,7 @@ const FormulaResult = memo(function FormulaResult({ hit, go }: { hit: Hit } & Go
         <button className="text" onClick={() => go(hit.target)}>
           查看讲解 <ArrowRight size={15} />
         </button>
+        <RelatedStep id={id} block={block!} go={go} />
         <RelatedQuestions id={id} block={block!} go={go} />
       </div>
     </article>

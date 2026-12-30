@@ -17,7 +17,7 @@ const atlas = getContent(preview);
 const manifest = readJSON("planning/page-index.json");
 const read = (p) => fs.readFileSync(p, "utf8");
 const hash = (v) => createHash("sha256").update(v).digest("hex");
-const inputs = ["app", "labs"].flatMap((d) =>
+const inputs = ["app", "labs", "labs/guides"].flatMap((d) =>
   fs
     .readdirSync(d)
     .sort()
@@ -75,7 +75,8 @@ const katex = read("node_modules/katex/dist/katex.min.css").replace(
     ") format('woff2')",
 );
 if (katex.includes("url(fonts")) throw Error("外部字体未封入");
-const css = katex + "\n" + read("app/style.css") + "\n" + read("labs/style.css");
+const css =
+  katex + "\n" + read("app/style.css") + "\n" + read("labs/style.css") + "\n" + read("labs/guides.css");
 const assets = {};
 fs.rmSync(root, { recursive: true, force: true });
 fs.mkdirSync(root, { recursive: true });

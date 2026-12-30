@@ -1,4 +1,5 @@
-import { RelatedQuestions } from "./finder.tsx";
+import { Notation } from "./notation.tsx";
+import { RelatedQuestions, RelatedStep } from "./finder.tsx";
 import { grade, parseNum, validAnswer } from "./grading.ts";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -70,8 +71,20 @@ export function WarningNotes({ unit, openSource }: { unit: Unit; openSource: (id
     </>
   );
 }
-function Equation({ block: b }: { block: Block }) {
-  const [num, show] = useState(1);
+export function Equation({
+  id,
+  block: b,
+  num: level,
+  show: unfold,
+}: {
+  id: string;
+  block: Block;
+  num?: number;
+  show?: (n: number) => void;
+}) {
+  const [local, setLocal] = useState(1);
+  const num = level ?? local,
+    show = unfold ?? setLocal;
   const lines = b.formula ?? [];
   return (
     <>
@@ -80,26 +93,34 @@ function Equation({ block: b }: { block: Block }) {
           {lines.slice(0, num).map((f, i) => (
             <div className="eq-row" key={i}>
               {lines.length > 1 && <span className="step-no">{i + 1}</span>}
-              <MathLine value={f} />
+              <div className="eq-pair">
+                <MathLine value={f} />
+                {b.reasons?.[i] && <p className="eq-reason">{b.reasons[i]}</p>}
+              </div>
             </div>
           ))}
           {lines.length > 1 && (
             <div className="step-tools">
               {num < lines.length ? (
                 <>
-                  <button className="text" onClick={() => show((n) => n + 1)}>
+                  <button type="button" className="text" onClick={() => show(num + 1)}>
                     展开下一式 <ChevronDown size={16} />
                   </button>
-                  <button className="text alt" onClick={() => show(lines.length)}>
+                  <button type="button" className="text alt" onClick={() => show(lines.length)}>
                     全部展开
                   </button>
                 </>
               ) : (
-                <button className="text" onClick={() => show(1)}>
+                <button type="button" className="text" onClick={() => show(1)}>
                   收起推导
                 </button>
               )}
-              <small>
+              {num > 1 && lines.length > 2 && (
+                <button type="button" className="text" onClick={() => show(num - 1)}>
+                  退回一式
+                </button>
+              )}
+              <small aria-live="polite">
                 {num} / {lines.length}
               </small>
             </div>
@@ -107,6 +128,7 @@ function Equation({ block: b }: { block: Block }) {
         </div>
       )}
       {b.symbols && <p className="symbols">{b.symbols}</p>}
+      {!!lines.length && <Notation id={id} lines={lines.slice(0, num)} />}
     </>
   );
 }
@@ -116,7 +138,15 @@ export function Article({
   openSource,
   go,
   readingAt,
-}: LearnProps & { readingAt: (block?: number) => void }) {
+  step,
+  expanded,
+  unfold,
+}: LearnProps & {
+  readingAt: (block?: number) => void;
+  step?: number;
+  expanded: Progress["unfolded"];
+  unfold: (key: string, n: number) => void;
+}) {
   const a = lessonFor(unit.id);
   const paper = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -157,6 +187,13 @@ export function Article({
   return (
     <div className="paper" ref={paper}>
       <p className="lead">{a.intro}</p>
+      {a.guide && (
+        <button className="text inline-guide" onClick={() => go({ id: unit.id, tab: "跟着学" })}>
+          <ListOrdered size={17} />
+          跟着学 · {a.guide.title}
+          <ArrowRight size={16} />
+        </button>
+      )}
       {a.blocks.map((b, i) => (
         <section className="section" key={i} id={"section-" + i}>
           <div className="line-title">
@@ -165,8 +202,14 @@ export function Article({
           </div>
           <TermRow ids={b.pages.map((n) => pageId(unit.id, n))} open={openSource} />
           <MarkedBody text={b.body} ids={b.pages.map((n) => pageId(unit.id, n))} />
-          <Equation block={b} />
+          <Equation
+            id={unit.id}
+            block={b}
+            num={expanded[unit.id + "/" + i]?.level ?? 1}
+            show={(n) => unfold(unit.id + "/" + i, n)}
+          />
           <div className="review-links">
+            <RelatedStep id={unit.id} block={i} current={step} go={go} />
             <RelatedQuestions id={unit.id} block={i} go={go} />
           </div>
         </section>
@@ -596,7 +639,7 @@ export function QuestionForm({
               <ChevronDown size={17} />
             </summary>
             <p>{block.body}</p>
-            <Equation block={block} />
+            <Equation id={item.id} block={block} />
             <small>课件第 {pageRange(block.pages)} 页</small>
           </details>
         </div>

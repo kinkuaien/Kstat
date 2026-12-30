@@ -615,8 +615,13 @@ async function practice({ p, open, press, click, go, c, name }) {
   await dialogButton("提交答案");
   await panel.locator(".feedback.wrong").waitFor();
   assert.match(await panel.locator(".numeric-hint").innerText(), /距离/);
-  await click(panel.locator(".check-concept summary"));
+  await click(panel.locator(".check-concept > summary"));
   assert.match(await panel.locator(".check-concept").innerText(), /总量平分/);
+  await click(panel.locator(".check-concept .gd-notation > summary"));
+  await panel.locator(".check-concept .gd-notation[open] dd").first().waitFor();
+  await click(panel.getByRole("button",{name:"展开下一式",exact:true}));
+  assert.equal(await panel.locator(".check-concept .eq-reason").count(),2);
+  await panel.locator(".feedback.wrong").waitFor();
   await audit("recap");
   await dialogButton("查看本轮结果");
   await audit("missed");

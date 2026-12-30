@@ -1,6 +1,6 @@
 {
   "name": "kstat",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "可离线自学的生物统计学互动教材",
@@ -8,7 +8,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "check": "tsc --noEmit && node verification/check-map.mjs && node verification/course.mjs",
+    "check": "tsc --noEmit && node verification/check-map.mjs && node verification/course.mjs && node verification/guides.mjs",
     "build": "npm run check && node bin/build.mjs && node verification/public.mjs",
     "build:public": "npm run check && node bin/build.mjs --public && node verification/public.mjs && node bin/ipad.mjs --public && bash bin/ipa.sh --public && python3 verification/public-downloads.py",
     "build:private": "npm run check && node bin/build.mjs --private && node verification/public.mjs",
@@ -16,9 +16,10 @@
     "build:source": "python3 bin/archive.py",
     "test": "npm run check && node --test verification/*.test.mjs && node verification/reference.mjs",
     "test:r": "node verification/reference.mjs --R",
-    "test:course-r": "node verification/quiz.mjs && node verification/rcards.mjs && node bin/grid.mjs && node verification/normal.mjs",
+    "test:course-r": "node verification/quiz.mjs && node verification/rcards.mjs && node bin/grid.mjs && node verification/normal.mjs && node verification/guide-r.mjs && node verification/targets.mjs && node verification/proofs.mjs",
     "serve": "node bin/serve.mjs",
     "test:browser": "node verification/browser.mjs",
+    "test:guides": "node verification/guide-browser.mjs",
     "test:controls": "node verification/controls.mjs",
     "test:a11y": "node verification/accessibility.mjs --all",
     "test:ios": "bash verification/ipad.sh",

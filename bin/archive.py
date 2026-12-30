@@ -16,7 +16,7 @@ out.mkdir(parents=True, exist_ok=True)
 target = out / (label + ".zip")
 paths = [root/name for name in (
     "package.json", "package-lock.json", "tsconfig.json", ".prettierrc.json",
-    ".gitignore", "CHANGELOG.md", "README.md"
+    ".gitignore", "CHANGELOG.md", "README.md", "AGENTS.md", "CONTRIBUTING.md", "HANDOFF.md"
 )]
 for sub in ("app", "labs", "course", "bin", "ipad", "prototype", "verification", "planning"):
     for f in (root/sub).rglob("*"):
